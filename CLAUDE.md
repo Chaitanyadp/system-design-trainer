@@ -31,7 +31,7 @@ They catch missing lines, overlaps, cut-off text and dead buttons. They can't te
 2. Set `ready: true` in `catalog.js`, and move `next` on.
 3. Follow the five steps in `PLAN.md`. The reviewer must not be the writer.
 
-### What reviewers kept finding in the first three cases
+### What reviewers kept finding in the first eight cases
 
 Check these before you hand a case over:
 
@@ -42,6 +42,12 @@ Check these before you hand a case over:
 - An answer that a later step or failure contradicts.
 - A total nobody explains, such as "1.8 seconds" with no budget behind it.
 - A source that says less than the case claims, or disagrees with it.
+- A loss that another part would already have prevented, such as a double refund that the payment provider refuses.
+- An average where only the peak counts. Cron has no seconds, so a minute's jobs are all due at once.
+- Asking a limit first and using it up later. Two requests at the same moment both hear yes.
+- A fallback that needs more people or machines than there are, such as "send everything to a person".
+- "It might be chance" without working out how big chance is.
+- A number that only holds for half the work, such as a one-hour test that leaves out the old version.
 
 ### The format
 
@@ -49,13 +55,13 @@ Check these before you hand a case over:
 - `size`: sliders (`inputs`), results (`out`), the spoken version (`say`) and extra lines (`more`). Use `ABOUT(n)` for anything said out loud.
 - `nodes`: parts on a grid, `c` column and `r` row. Fractions are fine. `from` is the number of decisions made when the part appears, `to` the last step it's shown.
   - Kinds: `caller` a person or an outside caller, `service` your own service, `store` storage, `queue`, `worker` a pool of workers, `vendor` outside your control.
-- `edges`: `[a, b, options]`. `l` label (`la` puts it left or right, `lf` shows it from a step), `r` route (`h`, `v`, `hv`, `vh`, `hvh`, `vhv`, `over`), `mx` and `my` where it bends, `from` and `to` steps.
+- `edges`: `[a, b, options]`. `l` label (`la` puts it left or right, `lf` shows it from a step), `r` route (`h`, `v`, `hv`, `vh`, `hvh`, `vhv`, `over`, `under`), `mx` and `my` where it bends, `from` and `to` steps. `over` and `under` go around the outside and need `my`.
 - `frames`: a box around several parts. Edges can point at a frame.
 - `parts`: `job` says why the part is there. `gone` says what happens without it, and `hurts` lists the parts that suffer.
-- `watch`: 8 to 10 steps that follow one concrete request. `on` are the parts that appear, `go` the messages, `m` one number that changes.
+- `watch`: 8 to 10 steps that follow one concrete request. `on` are the parts that appear, `off` the ones that leave, `go` the messages, `m` one number that changes. `step` picks the lines to draw, as if that many decisions were made. Without it you see the finished design's lines.
 - `decisions`: two or three options each, one `best`. A weak option needs `red`, the parts where it breaks. `fx` says what happens. `beats` is the spoken answer: because, I'd choose, it costs, I'd switch if.
 - `breaks`: a failure, a question, three answers and one line to remember.
-- `pushes`: follow-up questions, each with a weak and a strong answer.
+- `pushes`: follow-up questions, each with a weak and a strong answer, and a `real` line where there's a good source.
 - `real`: something a company published, with its link.
 
 ### Messages
