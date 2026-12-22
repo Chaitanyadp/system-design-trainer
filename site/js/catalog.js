@@ -58,7 +58,7 @@ window.CATALOG = [
     ] },
     { id: "products", name: "LLM products", hue: 115, cases: [
       { id: "chatgpt", name: "ChatGPT-style chat", ready: true, twists: ["Conversation storage", "Prompt playground"] },
-      { id: "gateway", name: "LLM gateway", next: true, twists: ["MCP tool gateway"] },
+      { id: "gateway", name: "LLM gateway", ready: true, twists: ["MCP tool gateway"] },
       { id: "voice", name: "Voice agent" }
     ] },
     { id: "compute", name: "AI infrastructure", hue: 60, cases: [
@@ -76,10 +76,10 @@ window.BASICS = [
   { group: "Handle the load", hue: 240, file: "load", items: [
     { id: "queue", name: "Queue", line: "Keeps work until somebody has time for it.", cases: ["notification", "jobs", "chat", "feed", "rag", "documents", "evals"] },
     { id: "balancer", name: "Load balancer", line: "Spreads requests over several servers, and leaves out the broken ones.", cases: ["limiter", "serving"] },
-    { id: "backpressure", name: "Backpressure", line: "Tells the sender to slow down before the receiver breaks.", cases: ["limiter", "serving", "chatgpt", "evals"] },
+    { id: "backpressure", name: "Backpressure", line: "Tells the sender to slow down before the receiver breaks.", cases: ["limiter", "serving", "chatgpt", "evals", "gateway"] },
     { id: "cache", name: "Cache", line: "Keeps the answer to a question that many people ask.", cases: ["feed", "notification"] },
     { id: "flight", name: "Single flight", line: "When many want the same thing at once, only one goes and gets it.", cases: [], later: "URL shortener" },
-    { id: "little", name: "How many at once", line: "How many come in a second, times how long each one stays.", cases: ["notification", "jobs", "chatgpt", "serving", "limiter"] },
+    { id: "little", name: "How many at once", line: "How many come in a second, times how long each one stays.", cases: ["notification", "jobs", "chatgpt", "serving", "limiter", "gateway"] },
     { id: "push", name: "Open connection", line: "The server speaks first, so nobody has to keep asking.", cases: ["chat", "chatgpt", "drive"] }
   ] },
   { group: "Store and find", hue: 190, file: "data", items: [
@@ -91,9 +91,9 @@ window.BASICS = [
     { id: "bloom", name: "Bloom filter", line: "Says 'surely not' or 'perhaps' without looking anything up.", cases: ["feed"] }
   ] },
   { group: "Survive failures", hue: 35, file: "failures", items: [
-    { id: "retry", name: "Random waits", line: "Try again later, but not all at the same moment.", cases: ["notification", "chat", "limiter", "chatgpt", "drive"] },
+    { id: "retry", name: "Random waits", line: "Try again later, but not all at the same moment.", cases: ["notification", "chat", "limiter", "chatgpt", "drive", "gateway"] },
     { id: "idem", name: "Idempotency key", line: "Asking twice has the same effect as asking once.", cases: ["payments", "refunds", "notification", "jobs", "chat"] },
-    { id: "breaker", name: "Circuit breaker", line: "Stops calling something that's down, so it can't take you down, too.", cases: ["notification", "limiter", "feed", "payments"] },
+    { id: "breaker", name: "Circuit breaker", line: "Stops calling something that's down, so it can't take you down, too.", cases: ["notification", "limiter", "feed", "payments", "gateway"] },
     { id: "outbox", name: "Outbox", line: "Saves the message together with the data, so neither is ever there alone.", cases: ["notification", "jobs", "feed", "payments", "chat", "documents"] },
     { id: "wal", name: "Write-ahead log", line: "First write down what you're going to do. Then do it.", cases: ["payments"] }
   ] },
@@ -103,12 +103,12 @@ window.BASICS = [
     { id: "quorum", name: "Majority vote", line: "More than half have to agree, so there can't be two truths.", cases: [], later: "Distributed queue" }
   ] },
   { group: "Work with language models", hue: 115, file: "models", items: [
-    { id: "testset", name: "Test set", line: "The same questions before and after every change, so you see what got worse.", cases: ["evals", "rag", "coding", "serving", "documents"] },
+    { id: "testset", name: "Test set", line: "The same questions before and after every change, so you see what got worse.", cases: ["evals", "rag", "coding", "serving", "documents", "gateway"] },
     { id: "context", name: "Context window", line: "About your task, a model only knows what's in front of it, and that has a limit.", cases: ["coding", "chatgpt"] },
     { id: "embed", name: "Embeddings", line: "Turns text into a point, so that similar meanings are close together.", cases: ["rag", "coding"] },
     { id: "chunk", name: "Chunking", line: "Cuts documents into pieces, so a search finds the paragraph and not the book.", cases: ["rag", "coding"] },
     { id: "rerank", name: "Two-step search", line: "First fast and rough, then slow and careful.", cases: ["rag", "feed"] },
-    { id: "reuse", name: "Prompt reuse", line: "The same start of a prompt is only read once.", cases: ["serving", "chatgpt", "coding"] },
+    { id: "reuse", name: "Prompt reuse", line: "The same start of a prompt is only read once.", cases: ["serving", "chatgpt", "coding", "gateway"] },
     { id: "gpu", name: "Batching on a GPU", line: "Many answers share each step of the model.", cases: ["serving"] },
     { id: "loop", name: "Tool loop", line: "The model asks for something, your program does it, and the model looks at the result.", cases: ["refunds", "coding", "evals"] }
   ] }

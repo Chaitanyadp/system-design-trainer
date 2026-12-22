@@ -13,10 +13,10 @@ A site for practising system design interviews, for classic systems and AI syste
 Ready now:
 
 - Classic: chat app, news feed, Google Drive, notification system, rate limiter, job scheduler, payments and ledger
-- AI: enterprise RAG assistant, document extraction, ChatGPT-style chat, refunds agent, coding assistant, agent evaluation, inference serving
+- AI: enterprise RAG assistant, document extraction, LLM gateway, ChatGPT-style chat, refunds agent, coding assistant, agent evaluation, inference serving
 - 29 basics, such as queues, caches, idempotency keys and embeddings. Each is a short animation that shows the same work without the idea and with it.
 
-The other 26 cases are in [PLAN.md](PLAN.md).
+The other 25 cases are in [PLAN.md](PLAN.md).
 
 To run it on your own computer:
 
