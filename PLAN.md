@@ -11,7 +11,7 @@
 | 1, ready | Enterprise RAG assistant, chat app, notification system |
 | 2, ready | Refunds agent, job scheduler, ChatGPT-style chat, rate limiter, agent evaluation |
 | 3, ready | Payments and ledger, inference serving, news feed, coding assistant, Google Drive, and the basics |
-| 4, next | Document extraction, LLM gateway, deep research agent, airline booking, YouTube |
+| 4, one at a time | Document extraction (ready), then LLM gateway, deep research agent, airline booking, YouTube |
 | 5 | The other 22 cases, the twists, and the playground |
 
 ## The map
@@ -36,7 +36,7 @@ Added to the original lists: job scheduler, top-K, payments and ledger, Uber, do
 | Part | What it's for | State |
 |---|---|---|
 | Map | Every question, what's ready, and how far you've got | Ready |
-| Cases | Watch, clarify, size, decide, break, mock, recall | 13 ready |
+| Cases | Watch, clarify, size, decide, break, mock, recall | 14 ready |
 | Basics | 29 short animations of the parts that keep coming back, such as queues, caches, sharding and embeddings. Each shows the same work without the idea and with it | Ready |
 | Review | One daily queue of cards from every case and every basic, and a surprise mock interview | Ready |
 | Playground | Change the traffic or remove a part, and see what fails | Batch 5 |

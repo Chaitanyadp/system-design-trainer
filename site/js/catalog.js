@@ -44,7 +44,7 @@ window.CATALOG = [
   { group: "AI systems", lines: [
     { id: "knowledge", name: "Knowledge", hue: 190, cases: [
       { id: "rag", name: "Enterprise RAG assistant", ready: true, twists: ["Internal search with permissions", "Hospital records assistant"] },
-      { id: "documents", name: "Document extraction", next: true },
+      { id: "documents", name: "Document extraction", ready: true },
       { id: "memory", name: "Long-term memory" }
     ] },
     { id: "agents", name: "Agents", hue: 350, cases: [
@@ -74,7 +74,7 @@ window.CATALOG = [
 // The basics: one short animation for each, in basics/<file>.js. cases: where a finished case uses it. later: the case it will be needed for.
 window.BASICS = [
   { group: "Handle the load", hue: 240, file: "load", items: [
-    { id: "queue", name: "Queue", line: "Keeps work until somebody has time for it.", cases: ["notification", "jobs", "chat", "feed", "rag", "evals"] },
+    { id: "queue", name: "Queue", line: "Keeps work until somebody has time for it.", cases: ["notification", "jobs", "chat", "feed", "rag", "documents", "evals"] },
     { id: "balancer", name: "Load balancer", line: "Spreads requests over several servers, and leaves out the broken ones.", cases: ["limiter", "serving"] },
     { id: "backpressure", name: "Backpressure", line: "Tells the sender to slow down before the receiver breaks.", cases: ["limiter", "serving", "chatgpt", "evals"] },
     { id: "cache", name: "Cache", line: "Keeps the answer to a question that many people ask.", cases: ["feed", "notification"] },
@@ -94,7 +94,7 @@ window.BASICS = [
     { id: "retry", name: "Random waits", line: "Try again later, but not all at the same moment.", cases: ["notification", "chat", "limiter", "chatgpt", "drive"] },
     { id: "idem", name: "Idempotency key", line: "Asking twice has the same effect as asking once.", cases: ["payments", "refunds", "notification", "jobs", "chat"] },
     { id: "breaker", name: "Circuit breaker", line: "Stops calling something that's down, so it can't take you down, too.", cases: ["notification", "limiter", "feed", "payments"] },
-    { id: "outbox", name: "Outbox", line: "Saves the message together with the data, so neither is ever there alone.", cases: ["notification", "jobs", "feed", "payments", "chat"] },
+    { id: "outbox", name: "Outbox", line: "Saves the message together with the data, so neither is ever there alone.", cases: ["notification", "jobs", "feed", "payments", "chat", "documents"] },
     { id: "wal", name: "Write-ahead log", line: "First write down what you're going to do. Then do it.", cases: ["payments"] }
   ] },
   { group: "Keep one truth", hue: 300, file: "truth", items: [
@@ -103,7 +103,7 @@ window.BASICS = [
     { id: "quorum", name: "Majority vote", line: "More than half have to agree, so there can't be two truths.", cases: [], later: "Distributed queue" }
   ] },
   { group: "Work with language models", hue: 115, file: "models", items: [
-    { id: "testset", name: "Test set", line: "The same questions before and after every change, so you see what got worse.", cases: ["evals", "rag", "coding", "serving"] },
+    { id: "testset", name: "Test set", line: "The same questions before and after every change, so you see what got worse.", cases: ["evals", "rag", "coding", "serving", "documents"] },
     { id: "context", name: "Context window", line: "About your task, a model only knows what's in front of it, and that has a limit.", cases: ["coding", "chatgpt"] },
     { id: "embed", name: "Embeddings", line: "Turns text into a point, so that similar meanings are close together.", cases: ["rag", "coding"] },
     { id: "chunk", name: "Chunking", line: "Cuts documents into pieces, so a search finds the paragraph and not the book.", cases: ["rag", "coding"] },
