@@ -81,7 +81,7 @@ function draw(C, o) {
   const E = C.E.filter(e => edgeOn(e, step, vis));
   const cut = e => has(o.cut, `${e.a}>${e.b}`) || has(o.gone, e.a) || has(o.gone, e.b);
   let svg = "";
-  for (const f of C.frames || []) if (seen(f.id, vis)) { const b = box(C, f.id, vis); svg += `<rect class="fr" x="${b.l}" y="${b.t}" width="${b.r - b.l}" height="${b.b - b.t}" rx="16"/>`; }
+  for (const f of C.frames || []) if (step >= (f.from || 0) && seen(f.id, vis)) { const b = box(C, f.id, vis); svg += `<rect class="fr" x="${b.l}" y="${b.t}" width="${b.r - b.l}" height="${b.b - b.t}" rx="16"/>`; }
   if (o.ghosts) svg += C.nodes.filter(n => !vis.has(n.id) && (n.to ?? 99) >= step).map(n => `<g class="ghost">${shape(n)}</g>`).join("");
   svg += E.map(e => `<path class="e${cut(e) ? " cut" : has(o.freshEdges, e) ? " new" : ""}" d="${line(route(C, e, vis))}" marker-end="url(#ar)"/>`).join("");
   svg += C.nodes.filter(n => vis.has(n.id)).map(n => {
@@ -105,23 +105,24 @@ function draw(C, o) {
   // Height follows the parts and lines that are (or will be) shown, so nothing jumps
   const fit = o.fit || vis, B = [...fit].map(i => box(C, i)), Y = [];
   for (const e of C.E) if (/over|under/.test(e.r) && fit.has(e.a) && fit.has(e.b)) Y.push(e.r === "over" ? e.my - 30 : e.my + 26);
-  for (const f of C.frames || []) if (f.over.some(i => fit.has(i))) { const b = box(C, f.id, fit); Y.push(b.t - ((C.notes || []).some(n => n.n === f.id) ? 28 : 4), b.b + 4); }
+  for (const f of C.frames || []) if (step >= (f.from || 0) - 1 && f.over.some(i => fit.has(i))) { const b = box(C, f.id, fit); Y.push(b.t - ((C.notes || []).some(n => n.n === f.id) ? 28 : 4), b.b + 4); }
   const notesLow = (C.notes || []).filter(n => !C.N[n.n].frame && fit.has(n.n)).map(n => box(C, n.n).b + 30);
   const y0 = Math.min(...B.map(b => b.t - 44), ...Y), y1 = Math.max(...B.map(b => b.b + 14), ...Y, ...notesLow);
   const names = C.nodes.filter(n => vis.has(n.id)).map(n => o.blind && !has(o.open, n.id) ? "hidden" : n.t.join(" ")).join(", ");
   return { svg: `<defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path class="ah" d="M0 1L9 5L0 9z"/></marker></defs>${svg}<g class="fly"></g>`, view: `0 ${y0} ${C.W} ${y1 - y0}`, names };
 }
 
-/* ---------- a clock that can be paused, sped up or cancelled ---------- */
-function Clock() {
+/* ---------- a clock that can be paused, sped up or cancelled. Moved by hand, it gives a still picture of any moment ---------- */
+function Clock(byHand) {
   let gen = 0, run = true, last = 0, raf = 0;
   const jobs = new Set(), me = { speed: 1 };
   const frame = now => { const dt = Math.min(60, now - last) * (run ? me.speed : 0); last = now; for (const j of [...jobs]) j(dt); raf = jobs.size ? requestAnimationFrame(frame) : 0; };
   me.during = (ms, f) => new Promise(done => {
     const g = gen; let t = 0;
     const job = dt => { if (g !== gen) { jobs.delete(job); return done(false); } t += dt; f?.(Math.min(1, t / ms)); if (t >= ms) { jobs.delete(job); done(true); } };
-    jobs.add(job); if (!raf) { last = performance.now(); raf = requestAnimationFrame(frame); }
+    jobs.add(job); if (!raf && !byHand) { last = performance.now(); raf = requestAnimationFrame(frame); }
   });
+  me.advance = async ms => { for (let t = 0; t < ms; t += 20) { for (const j of [...jobs]) j(20); for (let i = 0; i < 12; i++) await null; } };
   me.cancel = () => { gen++; }; me.pause = () => { run = false; }; me.resume = () => { run = true; };
   Object.defineProperty(me, "running", { get: () => run });
   return me;
@@ -184,5 +185,5 @@ class Stage {
     g.remove(); if (ok) this.glow(h.b); return ok;
   }
 }
-window.Diagram = { Stage, draw, prepare, visible, shown, steps, box, route, line, G, edgeOn(C, e, step, vis) { CC = C; return edgeOn(e, step, vis); }, parse: Stage.prototype.parse, esc, still };
+window.Diagram = { Stage, Clock, shape, draw, prepare, visible, shown, steps, box, route, line, G, edgeOn(C, e, step, vis) { CC = C; return edgeOn(e, step, vis); }, parse: Stage.prototype.parse, esc, still };
 }
