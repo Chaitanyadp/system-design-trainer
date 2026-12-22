@@ -80,4 +80,4 @@ Low glare on purpose: no pure black or white, muted colours, weight 600 at most.
 
 ## Putting it live
 
-The live site is a Claude artifact. It has to be one, because the interviewer, speech and saved progress only work there. Publish the files in `site/` at the same paths, with the capabilities `db`, `user`, `sample`, `dictation` and `tts`. When you update it, send only the files that changed.
+The live site is a private Claude artifact called "System design: 40 cases". It has to be one, because the interviewer, speech and saved progress only work there. Publish the files in `site/` at the same paths, with the capabilities `db`, `user`, `sample`, `dictation` and `tts`. When you update it, send only the files that changed.

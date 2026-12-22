@@ -4,7 +4,7 @@
 --acc:light-dark(#2c6862,#8fc1b5);--on:light-dark(#fbfbf8,#1e2a28);--bad:light-dark(#9c432c,#e8a992);
 --caller:light-dark(#3b6f93,#92b7d4);--service:light-dark(#6a5899,#b9aadb);--store:light-dark(#2a7568,#8fc1b5);--queue:light-dark(#84651a,#dcc28d);--worker:light-dark(#557432,#aec692);--vendor:light-dark(#93506b,#d8a9bd)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
-*{box-sizing:border-box;min-width:0}html{scroll-padding-top:70px}
+*{box-sizing:border-box;min-width:0}html{scroll-padding-top:70px;scrollbar-gutter:stable}
 body{margin:0;background:var(--bg);color:var(--ink);font:400 17px/1.62 "Atkinson Hyperlegible Next","Atkinson Hyperlegible",Verdana,"DejaVu Sans",sans-serif;overflow-x:clip}
 h1,h2,h3{font-weight:600;line-height:1.25;margin:0;text-wrap:balance}h1{font-size:clamp(27px,3.6vw,42px)}h2{font-size:clamp(23px,2.5vw,30px)}h3{font-size:19px;line-height:1.4}p{margin:0;max-width:66ch;text-wrap:pretty}b{font-weight:600}a{color:var(--acc)}
 .band{padding:clamp(22px,2.8vw,40px) max(4vw,16px)}.tint{background:var(--panel)}.in{max-width:1320px;margin:auto}.narrow{max-width:940px;margin-inline:0 auto}.in.narrow{max-width:1320px;margin-inline:auto}.in.narrow>*{max-width:940px}
