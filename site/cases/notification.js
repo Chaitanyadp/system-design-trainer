@@ -8,8 +8,8 @@ CASE({
   pick: 5,
   questions: [
     { q: "What kinds of notification are there: login codes, order updates, marketing?", key: true,
-      a: "All three. A login code has to go out within 5 seconds. Marketing can take an hour.",
-      why: "Two very different deadlines. This is what later justifies separate queues." },
+      a: "All three. A login code has to go out within 5 seconds, an order update within a minute. Marketing can take an hour.",
+      why: "Three very different deadlines. This is what later justifies separate queues." },
     { q: "Which programming language should I use?", key: false,
       a: "Up to you.",
       why: "The answer changes nothing in the design, so it costs you a minute and earns nothing." },
@@ -26,8 +26,8 @@ CASE({
       a: "Through providers: APNs and FCM for push, vendors for email and SMS.",
       why: "The slowest and least reliable part of the system is now something you don't control." },
     { q: "Can people opt out or set quiet hours?", key: true,
-      a: "Yes, per channel and per category. Login codes ignore quiet hours.",
-      why: "There's a rule to check before every send, and the timing of that check turns out to matter." },
+      a: "Yes, per channel and per category. Login codes can't be turned off. In quiet hours, everything except login codes and payment alerts waits until morning.",
+      why: "There's a rule to check before every send, and the timing of that check turns out to matter. And a message that waits until morning has to be kept somewhere." },
     { q: "What does the notification look like on the phone?", key: false,
       a: "Assume the mobile team handles that.",
       why: "A fair product question, but outside the system you were asked to design." }
@@ -36,7 +36,7 @@ CASE({
   /* ---------- 2. Size ---------- */
   size: {
     title: "The deadline sets the peak, so ask for it",
-    intro: "Average traffic is about 580 sends a second: 50 million over 86,400 seconds. Now move the campaign controls and see what your workers face.",
+    intro: "Average traffic is about 580 sends a second: 50 million over 86,400 seconds. A campaign comes on top of that. Move the controls and see what it adds.",
     inputs: [
       { k: "camp", label: "People in the campaign", min: 1, max: 20, step: 1, val: 5, f: v => v + " million" },
       { k: "win", label: "Time allowed", min: 5, max: 60, step: 5, val: 60, f: v => v + " minutes" },
@@ -47,10 +47,11 @@ CASE({
       { f: v => ABOUT(v.camp * 1e6 / (v.win * 60) * v.ms / 1000), t: "sends in progress at any moment" },
       { f: v => (v.camp * 1e6 / (v.win * 60) / (50e6 / 86400)).toFixed(1) + "×", t: "the daily average" }
     ],
-    say: v => `${v.camp} million people in ${v.win} minutes is about ${ABOUT(v.camp * 1e6 / (v.win * 60))} sends a second. At ${v.ms < 1000 ? v.ms + " milliseconds" : v.ms / 1000 + (v.ms === 1000 ? " second" : " seconds")} each, that's roughly ${ABOUT(v.camp * 1e6 / (v.win * 60) * v.ms / 1000)} in progress at once.${v.win > 10 ? ` If you wanted it done in 10 minutes, it would be ${ABOUT(v.camp * 1e6 / 600)} a second, so I'd confirm the deadline before paying for that.` : " Could it take an hour? That alone would cut the peak."}`,
+    say: v => `${v.camp} million people in ${v.win} minutes is about ${ABOUT(v.camp * 1e6 / (v.win * 60))} sends a second. At ${v.ms < 1000 ? v.ms + " milliseconds" : v.ms / 1000 + (v.ms === 1000 ? " second" : " seconds")} each, that's roughly ${ABOUT(v.camp * 1e6 / (v.win * 60) * v.ms / 1000)} in progress at once, on top of everyday traffic.${v.win > 10 ? ` If you wanted it done in 10 minutes, it would be ${ABOUT(v.camp * 1e6 / 600)} a second, so I'd confirm the deadline before paying for that.` : " Could it take an hour? That alone would cut the peak."}`,
     more: v => [
-      "Sends in progress is rate × response time (Little's law). It tells you how many workers you need, and why a slow vendor hurts so much. Drag the response time to 10 seconds to see it.",
-      "Storage is the easy part. 50 million rows a day at about 500 bytes is 25 GB a day, or 2.25 TB for 90 days. One Postgres server can hold that if you partition by day."
+      "Sends in progress is rate × response time (Little's law). One worker can hold about 50 at once if it uses async calls, so divide by 50 to get the workers you need. Drag the response time to 10 seconds to see why a slow vendor hurts so much.",
+      `Everyday traffic isn't flat. At three times the average, its busiest hour is about 1,700 a second. A campaign in that hour makes it ${ABOUT(50e6 / 86400 * 3 + v.camp * 1e6 / (v.win * 60))}, so I'd send it at a quieter time.`,
+      "Storage is the easy part. 50 million rows a day at about 500 bytes is 25 GB a day, or 2.25 TB for 90 days. One Postgres server can hold that if you partition by day. A day of sent keys at about 100 bytes each is 5 GB in Redis."
     ]
   },
 
@@ -80,7 +81,7 @@ CASE({
     ["svc", "api"], ["api", "prov", { to: 0, l: "calls and waits" }],
     ["api", "db", { l: "saves", la: "r" }], ["api", "q", { to: 1 }],
     ["q", "w"], ["w", "prov"],
-    ["db", "relay"], ["relay", "q"],
+    ["db", "relay"], ["db", "split", { mx: 358 }], ["relay", "q"],
     ["relay", "qu"], ["relay", "qn"], ["relay", "qb"],
     ["qu", "wu"], ["qn", "wn"], ["qb", "wb"], ["pool", "prov"],
     ["svc", "split", { r: "vh", l: "one campaign" }], ["split", "qb", { r: "hv", l: "batches" }],
@@ -88,7 +89,7 @@ CASE({
     ["pool", "backup"], ["pool", "dead"],
     ["pool", "prefs", { l: "opted out?", la: "r" }]
   ],
-  notes: [],
+  notes: [{ n: "db", from: 5, t: "workers save status" }],
 
   /* ---------- Tap a part ---------- */
   parts: {
@@ -97,13 +98,13 @@ CASE({
       gone: "Every team calls the vendors on its own, with its own retries and its own idea of an opt-out.", hurts: ["svc"] },
     db: { job: "Keeps every notification and its status, plus the list of ones still to publish.",
       gone: "Nobody can say what was sent, to whom, or when.", hurts: ["api", "relay"] },
-    relay: { job: "Reads the rows that aren't published yet and puts them in the right queue.",
-      gone: "Requests are saved and accepted, but no worker ever hears about them.", hurts: ["qu", "qn", "qb"] },
+    relay: { job: "Reads the rows that are due, urgent ones first, and puts them in the right queue. It crosses a row off only after the queue confirms it.",
+      gone: "Requests are saved and accepted, but no worker hears about them. The queues are empty, so they look healthy.", hurts: ["qu", "qn", "qb"] },
     qu: { job: "Login codes and payment alerts. Nearly empty on purpose.",
       gone: "A login code waits in line with everything else.", hurts: ["wu"] },
     qn: { job: "Order updates and other everyday messages.",
       gone: "Everyday messages have to share a line with codes or with campaigns.", hurts: ["wn"] },
-    qb: { job: "Campaigns. It's allowed to grow to millions.",
+    qb: { job: "Campaigns, in batches of 1,000 people. It's allowed to get long.",
       gone: "A campaign lands on top of everyday messages.", hurts: ["wb"] },
     wu: { job: "Reserved for urgent messages, so they're idle most of the time.",
       gone: "A login code waits until a worker finishes a campaign batch.", hurts: ["qu"] },
@@ -111,16 +112,16 @@ CASE({
       gone: "Order updates pile up in the queue.", hurts: ["qn"] },
     wb: { job: "Send campaigns at a speed the vendor allows.",
       gone: "Campaigns wait. Nothing urgent is affected.", hurts: ["qb"] },
-    split: { job: "Turns one campaign into 5,000 batches of 1,000 people, and records which ones are done.",
+    split: { job: "Saves one campaign in Postgres as 5,000 batches of 1,000 people, queues them, and records which ones are done.",
       gone: "One request has to loop over 5 million people, and it fails part-way.", hurts: ["qb", "svc"] },
     keys: { job: "Remembers which notifications were already sent.",
       gone: "Every crash after a send means a second text to the same person.", hurts: ["prov"] },
-    prefs: { job: "Who has turned off what, and their quiet hours. Checked just before sending.",
+    prefs: { job: "Who has turned off what, their quiet hours and time zone, and where to reach them. Read just before sending.",
       gone: "People who opted out an hour ago still get the campaign.", hurts: ["wb"] },
     prov: { job: "Apple, Google, and the email and SMS companies. You can't fix them. You can only plan for them." },
-    backup: { job: "A second vendor for urgent messages, when the first one fails.",
+    backup: { job: "A second email and SMS vendor for urgent messages. Only Apple can push to an iPhone, so urgent push falls back to SMS.",
       gone: "When the vendor is down, nobody can log in.", hurts: ["wu"] },
-    dead: { job: "Holds jobs that failed every retry, so a person can look at them.",
+    dead: { job: "Holds jobs that keep failing while others go through, so a person can look at them and send them again.",
       gone: "Failed messages either retry forever or vanish without a trace.", hurts: ["wn"] }
   },
 
@@ -133,7 +134,7 @@ CASE({
     { t: "Write it down first", on: ["db"],
       go: ["api>db:message + to-do row", "api>svc:accepted"],
       say: "The API saves the message and a 'still to publish' row together, so either both exist or neither does. Then it says 'accepted' and the order service moves on.",
-      m: ["Can this message be lost now?", "No"] },
+      m: ["Can an API crash lose it now?", "No"] },
     { t: "Put it in a queue", on: ["relay", "qn"],
       go: ["db>relay:to-do row", "relay>qn:email Asha"],
       say: "A small process, the relay, reads the to-do rows and puts them in a queue. If it crashes, it carries on from the same rows when it restarts.",
@@ -143,20 +144,20 @@ CASE({
       say: "A worker picks it up and asks two questions: was this already sent, and has she opted out? Then it calls the email vendor.",
       m: ["Checks before every send", "2"] },
     { t: "Marketing presses send", on: ["split", "qb"],
-      go: ["svc>split:5 million people", "split>qb:5,000 batches", "qb>wb:1 batch"],
-      say: "A campaign for 5 million people arrives as one request. A splitter turns it into 5,000 batches, and they go into their own queue.",
+      go: ["svc>split:5 million people", "split>db:save 5,000 batches", "split>qb:5,000 batches", "qb>wb:1 batch"],
+      say: "A campaign for 5 million people arrives as one request. A splitter saves it as 5,000 batches, so a crash can't lose any, and puts them in their own queue.",
       m: ["Waiting in the bulk queue", "5,000 batches"] },
     { t: "One second later, a login code", on: ["qu"],
       go: ["svc>api:login code", "api>db:save", "db>relay:to-do row", "relay>qu:login code", "qu>wu:login code", "pool>prov:login code"],
       say: "Ravi is trying to log in. His code uses a separate queue with its own workers, so it doesn't wait behind 5 million offers.",
       m: ["Ravi waits", "1.2 seconds"] },
     { t: "A worker crashes after sending", on: [],
-      go: ["qn>wn:SMS 204", "pool>prov:SMS 204", "wn!x:crash", "qn>wn:SMS 204 again", "pool>keys:204 sent?", "keys!:yes, skip it"],
-      say: "It sent the text but died before saying so. The queue hands the job to another worker. That one sees the key is marked as sent, and skips it.",
+      go: ["qn>wn:SMS 204", "pool>prov:SMS 204", "pool>keys:204 is sent", "wn!x:crash", "qn>wn:SMS 204 again", "pool>keys:204 sent?", "keys!:yes, skip it"],
+      say: "It sent the text and marked key 204 as sent, then died before telling the queue. So the queue hands the job to another worker. That one sees the mark, and skips it.",
       m: ["Texts Asha receives", "1"] },
     { t: "The vendor goes down", on: ["backup", "dead"],
-      go: ["pool>prov:login code", "prov!x:timeout", "pool>backup:login code", "pool>dead:gave up on an old email"],
-      say: "Workers wait longer between tries, then stop calling a vendor that keeps failing. Urgent messages go to a backup. Jobs that fail every try are set aside for a person.",
+      go: ["pool>prov:login code", "prov!x:timeout", "pool>backup:login code", "qn!:other mail waits here", "pool>dead:1 job fails 6 times"],
+      say: "Workers stop calling a vendor when most calls fail. Urgent messages go to a backup, and the rest wait in their queue. A job that keeps failing while others go through is set aside for a person.",
       m: ["Login codes delayed by", "3 seconds"] },
     { t: "A change of mind", on: [],
       go: ["qb>wb:offer for Asha", "pool>prefs:opted out?", "prefs!:yes, 10 minutes ago", "wb!:dropped"],
@@ -171,7 +172,7 @@ CASE({
       opts: [
         { t: "Inside the API call, then return success", red: ["prov", "api", "svc"],
           go: ["svc>api:order shipped", "api>prov:email", "prov!x:10 seconds...", "api!x:still waiting", "svc!x:checkout fails"],
-          fx: "The vendor slows from 200 ms to 10 seconds. Every API call now waits 10 seconds, connections run out, and placing an order fails because an email is slow." },
+          fx: "The vendor slows from 200 ms to 10 seconds. The order service waits too, runs out of connections, and new orders fail because an email is slow. A short timeout would save the orders but lose the emails." },
         { t: "Save it, queue it, return at once; workers send it", best: true,
           go: ["svc>api:order shipped", "api>db:save", "api>svc:accepted", "api>q:email", "q>w:email", "w>prov:email"],
           fx: "The order service gets its answer in milliseconds. A slow vendor now makes a queue longer instead of making orders fail." }
@@ -197,18 +198,18 @@ CASE({
           fx: "Both rows are saved or neither is. If the relay dies, it picks up the unpublished rows when it restarts. This is called the outbox pattern." }
       ],
       beats: [
-        "Losing a payment alert is the one thing we were told not to do, and writing to two systems can't be all-or-nothing.",
+        "Losing a payment alert is the one thing we were told not to do, and one transaction can't cover both Postgres and a separate queue.",
         "I'd write the notification and an outbox row in one transaction, and have a relay publish from the outbox.",
-        "That's one more process to run, a small delay, and the relay can publish the same row twice.",
-        "If losing a message were cheap, I'd publish directly and run a sweeper that requeues rows stuck in 'pending'."
+        "Every message now goes through the relay, so I'd run two of them. It adds a small delay, and it can publish the same row twice.",
+        "If a message could be a minute late after a crash, I'd publish right after saving, and let a sweeper requeue rows stuck in 'pending'. That loses nothing either, but it notices later."
       ] },
 
     { id: "lanes", short: "One queue or several",
       ask: "Marketing queues 5 million messages. One second later, someone asks for a login code.",
       opts: [
         { t: "One queue with plenty of workers", red: ["q"],
-          go: ["relay>q:5 million offers", "relay>q:login code", "q!x:an hour in line"],
-          fx: "At about 1,400 sends a second, 5 million messages take an hour. The login code is behind all of them." },
+          go: ["relay>q:5 million offers", "relay>q:login code", "q!x:behind 5 million offers"],
+          fx: "More workers don't help, because the vendor sets the speed limit. Even at 14,000 sends a second, ten times our plan, 5 million messages take 6 minutes. The login code is behind all of them, and it has 5 seconds." },
         { t: "One queue per channel: push, email, SMS", red: ["q"],
           go: ["relay>q:5 million emails", "relay>q:login code by email", "q!x:still the same line"],
           fx: "Better, since a slow SMS vendor no longer blocks email. But a login code sent by email still waits behind the email campaign." },
@@ -217,8 +218,8 @@ CASE({
           fx: "The campaign fills the bulk queue. The login code goes through a queue that is nearly empty. Inside each level you can still split by channel." }
       ],
       beats: [
-        "A login code has 5 seconds and marketing has an hour, so they can't share a line.",
-        "I'd split queues by urgency first, then by channel, with workers reserved for the urgent one.",
+        "A login code has 5 seconds, an order update a minute and marketing an hour, so they can't share a line.",
+        "I'd split queues by urgency first, then by channel, with workers reserved for the urgent one. The relay reads urgent rows first too, or codes would wait in line there instead.",
         "There are more queues to watch, and the urgent workers sit idle much of the time. I'm paying for that on purpose.",
         "If everything had the same deadline, I'd keep one queue per channel."
       ] },
@@ -228,15 +229,15 @@ CASE({
       opts: [
         { t: "The API loops over the audience and queues each one", red: ["api", "svc"],
           go: ["svc>api:5 million people", "api>db:1.8 million done", "api!x:timed out"],
-          fx: "The request runs for minutes and times out at user 1.8 million. Nobody knows who was reached, and pressing send again repeats all of them." },
+          fx: "The request runs for minutes and times out at user 1.8 million. Nothing is left running to reach the other 3.2 million, and pressing send again starts from the first person." },
         { t: "A splitter creates batches of 1,000 users, and workers expand each batch", best: true,
-          go: ["svc>split:5 million people", "split>qb:5,000 batches", "qb>wb:1 batch"],
-          fx: "One request becomes 5,000 small jobs. If one fails, only that batch is retried. Pausing the campaign means you stop releasing batches." }
+          go: ["svc>split:5 million people", "split>db:save 5,000 batches", "split>qb:5,000 batches", "qb>wb:1 batch"],
+          fx: "One request becomes 5,000 small jobs, saved before they're queued. If one fails, only that batch is retried. To pause, workers check that the campaign is still on before they send." }
       ],
       beats: [
         "Expanding 5 million users takes far longer than a request should, and it will fail part-way at some point.",
-        "I'd save the campaign, split the audience into batches of 1,000, and record progress per batch.",
-        "A retried batch may repeat people it already reached, so each message still needs its own key.",
+        "I'd save the campaign and answer at once. A splitter then saves a row for each batch of 1,000 people and queues the batches from those rows, so after a crash it carries on where it stopped.",
+        "A retried batch may repeat people it already reached, so each message needs its own key, made from the campaign and the person. And once the batches are queued, a pause only works if workers look for it.",
         "For an audience of a few hundred, I'd expand it in one background job."
       ] },
 
@@ -251,12 +252,12 @@ CASE({
           fx: "No duplicates, but a crash after marking and before sending loses the message for good. We were told losing is worse." },
         { t: "Give each notification a key; claim it before sending, mark it sent after", best: true,
           go: ["qn>wn:SMS 204", "pool>keys:claim 204", "pool>prov:SMS 204", "pool>keys:204 is sent", "wn!x:crash", "qn>wn:SMS 204", "pool>keys:204?", "keys!:already sent"],
-          fx: "The second worker sees the key is marked sent and skips it. One small gap stays open: a crash after the vendor accepts and before we mark it." }
+          fx: "The second worker sees 'sent' and skips it. If it sees only a claim, the first worker may have died before sending, so it tries again when the claim runs out. One small gap stays open: a crash after the vendor accepts and before we mark it." }
       ],
       beats: [
         "Losing is worse than repeating, so the queue must deliver again after a crash, and that makes repeats certain.",
-        "I'd claim a key per notification in Redis with a short expiry, send, then mark it sent. I'd pass the key to the vendor too if it accepts one.",
-        "That's an extra lookup per send, and a crash in one narrow window can still repeat a message. I'd say that openly.",
+        "I'd claim a key per notification in Redis for a little longer than the vendor timeout, send, then mark it sent. If a worker finds a key that's claimed but not sent, it puts the job back for a few seconds, because skipping it could lose the message.",
+        "That's two extra Redis calls per send, and a crash right after the vendor accepts can still repeat a message. If the vendor accepts my key too, it drops that repeat.",
         "For marketing I might mark it done first, because there a lost message costs less than an annoying repeat."
       ] },
 
@@ -266,87 +267,111 @@ CASE({
         { t: "Retry straight away until it works", red: ["prov", "wu", "wn", "wb"],
           go: ["pool>prov:email", "prov!x:timeout", "pool>prov:email", "prov!x:timeout", "pool>prov:email", "wn!x:every worker is stuck"],
           fx: "Every worker is stuck retrying, and the struggling vendor gets several times its normal traffic, which keeps it down." },
-        { t: "Mark it failed and tell the calling service", red: ["wn", "svc"],
-          go: ["pool>prov:payment alert", "prov!x:timeout", "wn!x:marked failed", "svc!x:now it's your problem"],
+        { t: "Mark it failed and tell the calling service", red: ["wu", "svc"],
+          go: ["pool>prov:payment alert", "prov!x:timeout", "wu!x:marked failed", "svc!x:now it's your problem"],
           fx: "Simple, but a two-minute vendor problem becomes thousands of lost payment alerts, and every calling team has to write its own retries." },
         { t: "Wait longer between retries, stop calling when most fail, and switch urgent mail to a backup", best: true,
-          go: ["pool>prov:login code", "prov!x:timeout", "pool>backup:login code", "pool>dead:gave up after 6 tries"],
-          fx: "Workers stop wasting time on a vendor that is down. Urgent messages take another route. Jobs that fail every retry are set aside for a person to look at." }
+          go: ["pool>prov:login code", "prov!x:timeout", "pool>backup:login code", "qn!:other mail waits here", "pool>dead:1 job fails 6 times"],
+          fx: "Urgent messages take another route. Everything else waits in its queue, and waiting doesn't use up its tries. Only a job that keeps failing while others go through is set aside for a person." }
       ],
       beats: [
         "Vendor outages are normal and usually short, and retrying hard makes them longer.",
-        "I'd retry with growing, randomised waits, use a circuit breaker per vendor, a backup vendor for urgent mail, and a dead letter queue.",
-        "A timeout doesn't prove it wasn't sent, so switching vendor can cause a duplicate. A second vendor also costs money and upkeep.",
+        "I'd retry with growing, randomised waits, and set a job aside for a person after six tries. When most calls fail, a circuit breaker stops them: urgent mail goes to a backup vendor, and the rest waits in its queue without using up its tries.",
+        "A timeout doesn't prove it wasn't sent, so switching vendor can cause a duplicate. The backup also costs money, and I'd send it a little real mail every day, so I know it works.",
         "For marketing alone I'd skip the backup and let the queue wait. And I'd never retry a login code that has expired."
       ],
-      real: { t: "Amazon's advice to its own teams is similar: wait exponentially longer after each failure, add randomness, and only retry calls that are safe to repeat.", u: "https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter" } },
+      real: { t: "Amazon describes the same care with retries: wait exponentially longer after each failure, add randomness, and only repeat calls that are safe to repeat. But it warns that circuit breakers are hard to test, and prefers to limit retries with a token bucket.", u: "https://builder.aws.com/content/3EumjoZascWd1oZiEgL8ORlv3qE/timeouts-retries-and-backoff-with-jitter" } },
 
     { id: "prefs", short: "Check opt-outs",
       ask: "Someone turns off marketing while their message is already sitting in the bulk queue. Do they still get it?",
       opts: [
-        { t: "Check preferences when the API accepts the request", red: ["api", "qb"],
-          go: ["svc>api:offer for Ravi", "api!:he's opted in", "qb!:waits 40 minutes", "svc!:Ravi opts out", "qb>wb:offer", "pool>prov:offer"],
-          fx: "The check passed 40 minutes ago. He opted out 10 minutes ago. The message goes out anyway, and in many countries that is a legal problem." },
+        { t: "When the campaign is split, remove everyone who has opted out", red: ["split", "qb"],
+          go: ["svc>split:campaign", "split!:Ravi is opted in", "split>qb:batch with Ravi", "qb!:waits 40 minutes", "svc!:Ravi opts out", "qb>wb:batch with Ravi", "pool>prov:offer for Ravi"],
+          fx: "It's cheap, and worth doing anyway. But Ravi was checked 40 minutes ago, and he opted out 10 minutes ago, so he still gets the offer. People like him press 'report spam', and that hurts our login emails too." },
         { t: "Check just before sending, in the worker", best: true,
           go: ["qb>wb:offer for Ravi", "pool>prefs:opted out?", "prefs!:yes", "wb!:dropped"],
-          fx: "The worker sees the current setting and drops the message. Quiet hours work too, because the check happens at the time that matters." }
+          fx: "The worker sees the current setting and drops the message. In quiet hours it saves the message again with a time, 8:00 where the person lives, and the relay queues it then." }
       ],
       beats: [
         "Bulk messages can wait an hour in the queue, and people's choices can change in that hour.",
-        "I'd check opt-outs and quiet hours in the worker just before sending, using a Redis cache of preferences.",
-        "It adds a lookup per send, we queue some messages we later drop, and the cache must be cleared when a setting changes.",
-        "If messages left within a second or two, checking at the API would be enough. For big campaigns I'd do both, to avoid queueing people who already opted out."
+        "I'd check in the worker just before sending, using a Redis cache of preferences. An opt-out drops the message, and quiet hours hold it until morning in the person's own time zone.",
+        "It adds a lookup per send, and we queue some messages we later drop. A changed setting must also clear the cache, so I'd send that through the outbox too, or a crash could leave the old setting in place.",
+        "If messages left within a second or two, one check up front would be enough. For big campaigns I'd do both, to avoid queueing people who already opted out."
       ] }
   ],
 
   /* ---------- 4. Break ---------- */
   breaks: [
     { id: "slow", t: "The email vendor takes 10 seconds to answer", red: ["prov", "wn", "wb"],
-      go: ["pool>prov:email", "prov!:10 seconds each", "wn!x:all busy waiting", "qn!x:growing"],
+      go: ["pool>prov:email", "prov!:10 seconds each", ["wn!x:all busy waiting", "wb!x:all busy waiting"], ["qn!x:growing", "qb!x:growing"]],
       ask: "What runs out first, and what does the user notice?",
-      a: ["Worker slots run out first. At 1,389 sends a second, 200 ms calls keep about 278 busy. At 10 seconds it takes 13,890.",
-          "So the queue grows while nothing looks broken. CPU is low, because the workers are only waiting.",
-          "Short timeouts and the circuit breaker free the workers. Urgent mail moves to the backup vendor and the rest waits in the queue."],
+      a: ["Worker slots run out first. A campaign at 1,400 sends a second keeps about 280 busy at 200 ms each. At 10 seconds each, it needs 14,000.",
+          "So the queues grow while nothing looks broken. CPU is low, because the workers are only waiting. People get their order emails late, and nobody sees an error.",
+          "A 3-second timeout and the circuit breaker free the workers. Urgent mail moves to the backup vendor and the rest waits in its queue. Some calls we gave up on did go out, so a few people get two emails."],
       line: "A slow dependency is worse than a dead one, because it holds on to my workers." },
     { id: "campaign", t: "A campaign and a login code hit the same vendor", red: ["prov", "wu", "wb"],
       go: [["qb>wb:offers", "qu>wu:login code"], "pool>prov:offers", "prov!x:rate limit reached", "pool>prov:login code", "prov!x:refused too"],
       ask: "You separated the queues. Why might the login code still be late?",
       a: ["The queues are separate, but the vendor account isn't. If the campaign uses up the vendor's rate limit, the login code is refused too.",
-          "Reserve part of each vendor's limit for urgent traffic, for example by capping bulk workers at 80%.",
+          "Reserve part of each vendor's limit for urgent traffic. All bulk workers share one counter in Redis, and stop at 80% of the limit.",
           "A separate vendor account or sender for marketing also keeps spam complaints from hurting login emails."],
       line: "Isolation has to go all the way to the shared limit, or it isn't isolation." },
     { id: "redis", t: "Redis restarts and loses the sent keys", red: ["keys", "prefs"],
-      go: ["keys!x:empty", "qn>wn:payment alert", "pool>keys:sent already?", "keys!:no idea", "pool>prov:maybe twice"],
+      go: ["keys!x:empty", "qu>wu:payment alert", "pool>keys:sent already?", "keys!:no idea", "pool>prov:maybe twice"],
       ask: "Do you stop sending, or carry on?",
       a: ["Without the keys you can't tell what was already sent, so any job that comes back may go out twice.",
-          "We were told a duplicate beats a loss, so carry on for login codes and payment alerts. Pause bulk until the keys are back.",
+          "We were told a duplicate beats a loss, so everything except campaigns carries on. Pause bulk until its recent keys are rebuilt from the statuses in Postgres.",
           "Preferences are different. If that cache is empty, read them from Postgres. Never assume that someone opted in."],
       line: "I decide per message type whether to carry on or stop, using the cost of being wrong." },
     { id: "pg", t: "Postgres goes down", red: ["db", "api", "relay"],
       go: ["svc>api:order shipped", "api>db:save", "db!x:down", "api>svc:try again soon", "qn>wn:already queued", "pool>prov:email"],
       ask: "Should the API keep accepting requests?",
       a: ["No. If it can't store a request, it can't promise to send it, so it returns an error and callers retry with the same key.",
-          "What is already queued can still be sent. Workers hold status updates and write them when the database returns.",
+          "What is already queued can still go out if the person's settings and address are in the cache. If they aren't, the job waits. Status updates wait in a queue of their own.",
           "Fail over to a standby. If it copies changes with a delay, the last moment of accepted requests can be lost, so use synchronous copying for urgent ones."],
       line: "I'd rather refuse a request clearly than accept it and lose it quietly." }
   ],
 
   /* ---------- 5. Follow-ups ---------- */
   pushes: [
-    { id: "kafka", q: "Why not use Kafka for all of this?",
-      weak: "Kafka would be more scalable, so we could switch to it later.",
-      strong: "I need retries, delays and priorities for single messages more than I need replay, so a task queue such as RabbitMQ or SQS fits better. In a Kafka partition, one stuck message holds up those behind it unless I build retry topics. I'd choose Kafka if several teams needed to read or replay the same events." },
+    { id: "outage", q: "The email vendor is down for an hour. What happens to everything that was due?",
+      weak: "Each job is retried six times, then goes to the dead letter queue.",
+      strong: "At 580 a second, an hour is up to 2 million messages. If each one used up its tries, they'd all land in the dead letter queue, and nobody can look through that many. So while the circuit breaker is open, workers take no email jobs, and the messages wait in the queue. Every half minute one test call goes out. When it works, I'd raise the speed in steps, so the backlog doesn't knock the vendor over again. Before sending, workers drop what is too late to matter, such as an expired code." },
+    { id: "retry", q: "The order service times out and calls your API again. Does Asha get two emails?",
+      weak: "No. The sent key catches it.",
+      strong: "Not if both calls carry the same key. So the caller makes the key from the event, such as 'order 118 shipped', and uses it for every try. A small table of recent keys in Postgres refuses the second one, and the API answers 'accepted' again. It's a separate table, because a table split by day can't check a key across days. If my API made up a new ID for each call, the sent key would never notice the repeat." },
+    { id: "broker", q: "The queue's server dies, and every job in it is gone. What did you lose?",
+      weak: "Nothing. The outbox makes sure of that.",
+      strong: "The outbox only covers the way into the queue. Once the relay crosses a row off, the job lives in the queue alone, so I'd keep the queue on three machines. If all of it is lost, Postgres still has every message and its status. A sweeper looks for ones that should have gone out by now, and makes them due again. Some did go out, and the sent key catches those." },
+    { id: "reach", q: "The order service says 'tell Asha'. How do you find her phone?",
+      weak: "The order service sends us her push token.",
+      strong: "Other teams only know her user ID. The app sends us its push token when it starts, and I'd keep one row per device in Postgres, next to her email and phone number. The worker reads them with her settings, just before sending. When Apple or Google says a token is no longer valid, I delete it and don't retry. I also delete it when she logs out, so the next person on that phone doesn't get her messages." },
+    { id: "quiet", q: "It's 23:00 for Asha, her quiet hours are on, and an order update is due. What happens to it?",
+      weak: "The worker drops it, like an opt-out.",
+      strong: "Dropping it would lose a message, so it waits. The worker saves it to Postgres again with a time, 8:00 where Asha lives, and the relay queues it then. I'd store the name of her time zone, not a number of hours, because many places change their clocks twice a year. Her settings are checked again before it goes out. At 8:00 a lot comes due at once, so I'd spread it over half an hour." },
+    { id: "private", q: "You keep 90 days of notifications. Does that include the login codes?",
+      weak: "Yes, but the database is encrypted.",
+      strong: "Encryption on disk doesn't stop someone who can run a query. I'd keep the record for 90 days, but not the text: who, which kind, which channel, when, and what happened. I delete the text once it's sent or too late, so a login code is gone within minutes. Codes, push tokens and phone numbers stay out of the logs. And a payment alert on a lock screen says 'You have a new payment', without the amount." },
+    { id: "order", q: "Asha gets 'delivered' before 'shipped'. How did that happen?",
+      weak: "It can't. A queue keeps things in order.",
+      strong: "Many workers send at once, and a retry can wait for minutes, so nothing keeps two messages in order. Mostly it doesn't matter. Where it does, the caller adds the order number and a step. Before sending 'shipped', the worker checks whether 'delivered' for order 118 has already gone out, and drops it if so. Strict order would need one line per person, and one slow message would hold up the rest." },
     { id: "delivered", q: "How do you know a notification was delivered?",
       weak: "The vendor returns 200, so we mark it delivered.",
       strong: "A 200 only means the vendor accepted it. I'd keep separate states: queued, accepted, delivered, failed. Email and SMS vendors report delivery later through webhooks, which can arrive twice or out of order, so a state may only move forward. For push, the app has to report that it was shown or opened." },
+    { id: "kafka", q: "Why not use Kafka for all of this?",
+      weak: "Kafka would be more scalable, so we could switch to it later.",
+      strong: "I need to confirm, delay and retry single messages more than I need replay, so a task queue such as RabbitMQ or SQS fits better. In a Kafka partition, one stuck message holds up those behind it unless I build retry topics. I'd choose Kafka if several teams needed to read or replay the same events." },
+    { id: "priority", q: "RabbitMQ has priorities. Why not one queue, with login codes first?",
+      weak: "Priorities are slow, so we avoid them.",
+      strong: "Priority decides who is next, but a worker still has to be free. One that's busy with a campaign batch can't be interrupted, and when the vendor is slow, a batch takes minutes. With separate queues I can keep workers free for codes, pause a campaign, and cap its speed without touching anything else. With little traffic and no campaigns, one queue with priorities would do." },
     { id: "monitor", q: "What would you put on the dashboard?",
       weak: "CPU, memory and the number of messages in the queue.",
-      strong: "First, the time from request to vendor for login codes, at the 99th percentile, against the 5-second target. Then the age of the oldest message in each queue. I'd alert on age, not length, because a million messages in the bulk queue is normal. Then success rate per vendor and dead letter count." },
+      strong: "First, the time from request to vendor for login codes, at the 99th percentile, against the 5-second target. Then the age of the oldest job in each queue, and of the oldest to-do row in Postgres. If the relay stops, every queue is empty and looks healthy, and only that row gives it away. I'd alert on age, not length, because 5,000 batches in the bulk queue is normal. Then success rate per vendor and dead letter count." },
     { id: "tenx", q: "Traffic grows ten times. What breaks first?",
       weak: "We add more workers and more servers.",
-      strong: "Workers scale easily, so they aren't the limit. Vendor rate limits come first, and those need a contract change, not code. Next is Postgres: 500 million rows a day is about 5,800 inserts a second on average. I'd partition by day, move old rows to cheap storage, and batch the status updates." },
+      strong: "Workers scale easily, so they aren't the limit. Vendor rate limits come first, and those need a contract change, not code. Next is Postgres. An everyday message is about four writes: the message, its to-do row, crossing that off, and the status. So 500 million a day is over 20,000 writes a second on average, and 90 days is over 22 TB. One server won't keep up, so I'd split the data by user ID across several, and save statuses in batches." },
     { id: "simple", q: "You have two weeks and two engineers. What do you ship?",
       weak: "The same design, but with fewer servers.",
-      strong: "FastAPI, Postgres, and Celery with an urgent and a bulk queue, plus one vendor per channel. I'd keep the outbox and the key per notification from day one, because adding those later is painful. The backup vendor, the campaign splitter and the preferences cache can wait until volume asks for them." }
+      strong: "FastAPI, Postgres, and Celery on RabbitMQ with an urgent and a bulk queue, plus one vendor per channel. From day one I'd keep the outbox, a key per notification, and the opt-out check, read straight from Postgres, because those are painful to add later. I'd also turn on acks_late and reject_on_worker_lost. By default Celery confirms a job before it runs, so a crash would lose the message. The backup vendor, the splitter and the preferences cache can wait." }
   ]
 });

@@ -31,6 +31,18 @@ They catch missing lines, overlaps, cut-off text and dead buttons. They can't te
 2. Set `ready: true` in `catalog.js`, and move `next` on.
 3. Follow the five steps in `PLAN.md`. The reviewer must not be the writer.
 
+### What reviewers kept finding in the first three cases
+
+Check these before you hand a case over:
+
+- A crash between two writes that nothing recovers from.
+- One name for two different things, such as a message's number and a reader's bookmark.
+- A requirement from Clarify that the design never meets.
+- A weak option rejected for a reason that isn't true. If a good engineer could defend it, find the real reason.
+- An answer that a later step or failure contradicts.
+- A total nobody explains, such as "1.8 seconds" with no budget behind it.
+- A source that says less than the case claims, or disagrees with it.
+
 ### The format
 
 - `questions`: 8 clarifying questions. `key` marks the ones whose answer changes the design, and `pick` is how many there are.
