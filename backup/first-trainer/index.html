@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>System design trainer</title>
+<meta name="claude:search" content="An interactive system design interview trainer. You clarify the question, size the system, make each architecture decision and watch the diagram change or break, then practise a mock interview with Claude and review on a spaced schedule. First case: a notification system. Soft charcoal or paper, with muted colours for each kind of part. Also a system design course, interview simulator or flashcards.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400..700&display=swap">
+<style>
+/* Low glare on purpose: no pure black or white, muted hues, nothing moves unless something changed */
+:root{color-scheme:light dark;--bg:light-dark(#efefe9,#25292b);--panel:light-dark(#f9f9f5,#2d3235);--soft:light-dark(#e4e6de,#363c40);--line:light-dark(#cdd1c7,#474e52);--ink:light-dark(#30373a,#d6d6ce);--mute:light-dark(#566160,#a7aeab);
+--acc:light-dark(#2c6862,#8fc1b5);--on:light-dark(#fbfbf8,#1e2a28);--bad:light-dark(#9c432c,#e8a992);
+--caller:light-dark(#3b6f93,#92b7d4);--service:light-dark(#6a5899,#b9aadb);--store:light-dark(#2a7568,#8fc1b5);--queue:light-dark(#84651a,#dcc28d);--worker:light-dark(#557432,#aec692);--vendor:light-dark(#93506b,#d8a9bd)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 17px/1.65 "Atkinson Hyperlegible Next","Atkinson Hyperlegible",Verdana,"DejaVu Sans",sans-serif;overflow-x:clip}
+h1,h2,h3{font-weight:600;line-height:1.25;margin:0;text-wrap:balance}h2{font-size:clamp(23px,2.7vw,31px)}h3{font-size:19px;line-height:1.35}p{margin:0;max-width:66ch}b{font-weight:600}
+.band{padding:clamp(24px,3.2vw,44px) max(5vw,16px)}.alt{background:var(--panel)}.in{max-width:1240px;margin:auto}
+button,select,textarea,input{font:inherit;color:inherit}
+button,select{min-height:44px;padding:8px 18px;border:1px solid transparent;border-radius:10px;background:var(--soft);font-weight:600;cursor:pointer}
+button:hover:not(:disabled){border-color:var(--mute)}button.go{background:var(--acc);color:var(--on)}button:disabled{opacity:.5;cursor:default}button.mini{padding:4px 14px;font-size:15px;color:var(--ink)}
+:focus-visible{outline:2px solid var(--acc);outline-offset:3px}
+textarea{width:100%;min-height:104px;padding:12px 14px;border:1px solid var(--line);background:var(--panel);border-radius:10px;resize:vertical;display:block}.alt textarea{background:var(--bg)}textarea::placeholder{color:var(--mute);opacity:1}
+.row{display:flex;flex-wrap:wrap;gap:10px 12px;align-items:center}.stackv{display:grid;gap:20px;align-content:start}.mute{color:var(--mute)}.small{font-size:15px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+
+<style>
+header{padding:18px max(5vw,16px) 6px}
+header .in{display:flex;flex-wrap:wrap;gap:2px 24px;align-items:baseline;justify-content:space-between}
+header h1{font-size:19px}
+nav{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line);padding:6px max(5vw,16px)}
+nav .in{display:flex;overflow-x:auto;gap:4px;scrollbar-width:none}
+nav a{flex:none;padding:9px 15px;color:var(--mute);text-decoration:none;border-radius:10px}
+nav a:first-child{margin-left:-15px}nav a:hover{color:var(--ink)}
+nav a[aria-current]{background:var(--soft);color:var(--ink);font-weight:600}
+nav a[aria-current]:first-child{margin-left:0}
+@media(max-width:600px){nav a{padding-inline:11px}nav a:first-child{margin-left:0}}
+</style>
+<header><div class="in"><h1>System design trainer</h1><span class="mute small" id="caseName">Case: notification system</span></div></header>
+<nav aria-label="Interview stages"><div class="in" id="nav">
+<a href="#clarify">Clarify</a><a href="#size">Size</a><a href="#decide">Decide</a><a href="#break">Break</a><a href="#mock">Mock</a><a href="#recall">Recall</a>
+</div></nav>
+
+<style>
+.slab{background:var(--panel)}.slab .say{font-weight:600;font-size:clamp(25px,3.6vw,40px);line-height:1.28;max-width:27ch;text-wrap:balance}
+.slab p.sub{margin-top:16px;color:var(--mute)}
+.card{background:var(--panel);border-radius:14px;padding:clamp(18px,3vw,34px)}.card p{font-weight:600;font-size:clamp(20px,2.3vw,27px);line-height:1.38;max-width:38ch}
+.qs{display:grid;gap:8px}
+.q{display:grid;grid-template-columns:32px minmax(0,1fr);gap:0 10px;padding:14px 16px;background:var(--panel);border-radius:12px;cursor:pointer;align-items:start}
+.q input{width:20px;height:20px;margin:4px 0 0;accent-color:var(--acc)}
+.q .ans{grid-column:2;margin-top:6px}.q .ans p+p{margin-top:4px}
+.tag{font-weight:600;color:var(--acc)}.tag.bad{color:var(--bad)}.tag.off{color:var(--mute)}
+.big{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px}
+.big div{padding:16px 18px;background:var(--panel);border-radius:12px;color:var(--mute)}.big output{display:block;color:var(--ink);font-weight:600;font-size:clamp(31px,3.8vw,44px);line-height:1.2;font-variant-numeric:tabular-nums}
+.sl{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:18px 28px}.sl label{display:grid;gap:4px}.sl label span{font-weight:600}.sl input{width:100%;height:44px;margin:0;accent-color:var(--acc)}
+.two{display:grid;gap:28px}.two .pic{max-width:860px}@media(min-width:1160px){.two{grid-template-columns:minmax(0,1.9fr) minmax(0,1fr);align-items:start}.two .pic{position:sticky;top:78px;max-width:none}}@media(min-width:1320px){.two{grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:36px}}
+figure{margin:0}.pic{background:var(--panel);border-radius:14px;padding:16px}.alt .pic{background:var(--bg)}.pic .scroll{overflow-x:auto}.pic svg{display:block;width:100%;min-width:620px;height:auto}
+.pic figcaption{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between;font-size:15px;color:var(--mute);margin-top:12px}
+svg text{font:600 20px "Atkinson Hyperlegible Next","Atkinson Hyperlegible",Verdana,sans-serif;fill:var(--ink);text-anchor:middle}svg text.el{font-size:17px;font-weight:400;fill:var(--mute)}
+svg .n{--c:var(--service)}svg .caller{--c:var(--caller)}svg .store{--c:var(--store)}svg .queue{--c:var(--queue)}svg .worker{--c:var(--worker)}svg .vendor{--c:var(--vendor)}
+svg .n rect,svg .n path,svg .n ellipse{fill:color-mix(in srgb,var(--c) 15%,var(--panel));stroke:color-mix(in srgb,var(--c) 62%,var(--panel));stroke-width:1.75}
+svg .new rect,svg .new path,svg .new ellipse{fill:color-mix(in srgb,var(--c) 36%,var(--panel));stroke:var(--c);stroke-width:2.5}
+svg .bad{--c:var(--bad)}svg .bad rect,svg .bad path,svg .bad ellipse{fill:color-mix(in srgb,var(--c) 26%,var(--panel));stroke:var(--c);stroke-width:2.5}
+svg circle.mk{fill:var(--bad)}svg text.mk{fill:var(--on);font-size:17px}svg .hid{cursor:pointer}
+svg .e{fill:none;stroke:color-mix(in srgb,var(--mute) 75%,var(--panel));stroke-width:1.75;stroke-linejoin:round}svg .ah{fill:color-mix(in srgb,var(--mute) 90%,var(--panel))}svg .fr{fill:color-mix(in srgb,var(--worker) 7%,var(--panel))}svg .dot{fill:var(--ink)}
+.steps{display:flex;gap:6px}.steps button{flex:0 1 44px;width:44px;padding:0;background:var(--panel);color:var(--mute)}.steps button.done{background:color-mix(in srgb,var(--acc) 24%,var(--bg));color:var(--ink)}.steps button[aria-current]{background:var(--acc);color:var(--on)}
+.ask{font-size:clamp(21px,2.1vw,26px);line-height:1.35}
+.opts{display:grid;gap:10px}.opts button{text-align:left;font-weight:400;line-height:1.5;padding:12px 16px;background:var(--panel);border-color:var(--line)}
+.opts button.on{border-color:var(--mute);background:var(--soft)}.opts button.best{border-color:var(--acc);background:color-mix(in srgb,var(--acc) 16%,var(--panel))}
+.beats{margin:0;display:grid;gap:14px;background:var(--panel);border-radius:14px;padding:18px}.alt .beats{background:var(--bg)}.beats div{display:grid;grid-template-columns:104px minmax(0,1fr);gap:12px}.beats dt{font-weight:600;color:var(--acc)}.beats dd{margin:0}
+@media(max-width:420px){.beats div{grid-template-columns:1fr;gap:0}}
+ol.ans{margin:0;padding-left:24px;display:grid;gap:10px}
+.fb{white-space:pre-wrap;background:color-mix(in srgb,var(--acc) 12%,var(--panel));border-radius:12px;padding:16px;overflow-wrap:anywhere}
+.chat{display:grid;gap:18px}.msg{white-space:pre-wrap;overflow-wrap:anywhere;max-width:66ch}.msg.me{background:var(--panel);border-radius:14px;padding:12px 16px;justify-self:end}
+.clock{font-weight:400;font-size:clamp(36px,5vw,54px);line-height:1.1;font-variant-numeric:tabular-nums}
+.score{display:grid;gap:12px}.score .s{display:grid;grid-template-columns:minmax(0,200px) minmax(0,1fr) 40px;gap:14px;align-items:center}.bar{height:12px;border-radius:6px;background:var(--soft);overflow:hidden}.bar i{display:block;height:100%;border-radius:6px;background:var(--acc)}
+.pair{display:grid;gap:14px}@media(min-width:700px){.pair{grid-template-columns:1fr 1.6fr;gap:28px}}
+.item{padding:24px 0;border-top:1px solid var(--line)}
+.due{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 16px;padding:9px 0;border-bottom:1px solid var(--line);align-items:center}.due button{background:none;color:var(--mute);font-weight:400}
+[hidden]{display:none!important}
+</style>
+<main id="main"><section class="slab band"><div class="in"><p class="say">“Design a system that sends push, email and SMS notifications for a large consumer app.”</p></div></section></main>
+<noscript><p class="band">This trainer needs JavaScript.</p></noscript>
+<script src="case-notification.js"></script>
+<script src="app.js"></script>
+</body></html>
