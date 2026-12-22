@@ -1,12 +1,13 @@
-// Checks every case file without a browser: node tests/check.mjs
+// Checks every case and every basic without a browser: node tests/check.mjs
 // Catches the mistakes that are easy to make by hand: a message with no line to travel on, a missing part,
 // overlapping boxes, a line running through a box, two "best" options, or text that is too long.
 import { readFileSync, readdirSync, existsSync } from "node:fs";
 import { runInThisContext } from "node:vm";
 const root = new URL("../site/", import.meta.url), run = f => runInThisContext(readFileSync(new URL(f, root), "utf8"), { filename: f });
 globalThis.window = globalThis; globalThis.matchMedia = () => ({ matches: false });
-run("js/catalog.js"); run("js/diagram.js");
+run("js/catalog.js"); run("js/diagram.js"); run("js/basics.js");
 for (const f of readdirSync(new URL("cases/", root))) run("cases/" + f);
+for (const f of readdirSync(new URL("basics/", root))) run("basics/" + f);
 
 let bad = 0; const fail = (c, m) => { bad++; console.log(`  ${c.id}: ${m}`); };
 const words = t => t.split(/\s+/).length, all = CATALOG.flatMap(g => g.lines.flatMap(l => l.cases));
@@ -55,4 +56,16 @@ for (const C of Object.values(CASES)) {
   if (/—|–/.test(JSON.stringify(C))) fail(C, "has a long dash");
   console.log(`${C.name}: ${n} decisions, ${C.watch.length} scenes, ${C.breaks.length} failures, ${C.pushes.length} follow-ups, ${C.nodes.length} parts`);
 }
-console.log(bad ? `\n${bad} problem${bad > 1 ? "s" : ""}` : "\nAll cases pass"); process.exit(bad ? 1 : 0);
+// The basics: complete, short, and linked to cases that exist
+for (const i of Basics.list) {
+  const b = BASIC.all[i.id], c = { id: "basic " + i.id }; if (!b) { fail(c, "has no animation"); continue; }
+  for (const k of ["m", "at", "use", "cost", "skip", "say", "ask"]) if (!b[k]) fail(c, `"${k}" is missing`);
+  for (const k of ["a", "b"]) if (b[k]?.length !== 2) fail(c, `"${k}" needs a title and a text`); else if (words(b[k][1]) > 34) fail(c, `the text of "${k}" has ${words(b[k][1])} words`);
+  if (words(b.say) > 75) fail(c, `the spoken answer has ${words(b.say)} words`); if (b.ans?.length !== 2) fail(c, "the question needs two answers");
+  for (const x of i.cases) if (!CASES[x]) fail(c, `points to "${x}", which isn't a finished case`);
+  if (!i.cases.length) { const k = all.find(x => x.name === i.later); if (!k) fail(c, "no case uses it, and none is announced"); else if (k.ready) fail(c, `"${i.later}" is finished, so link it`); }
+  if (/—|–/.test(JSON.stringify([b, i]))) fail(c, "has a long dash");
+}
+for (const id in BASIC.all) if (!Basics.list.some(b => b.id === id)) fail({ id: "basic " + id }, "isn't on the list in catalog.js");
+console.log(`Basics: ${Basics.list.length}`);
+console.log(bad ? `\n${bad} problem${bad > 1 ? "s" : ""}` : "\nAll cases and basics pass"); process.exit(bad ? 1 : 0);

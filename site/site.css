@@ -90,3 +90,24 @@ ol.ans{margin:0;padding-left:24px;display:grid;gap:10px}ol.ans li::marker{color:
 .card{background:var(--panel);border-radius:16px;padding:clamp(18px,3vw,32px)}.card p{font-weight:600;font-size:clamp(20px,2.1vw,26px);line-height:1.4;max-width:44ch}
 .due{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 16px;padding:8px 0;border-bottom:1px solid var(--line);align-items:center}.due button{background:none;color:var(--mute);font-weight:400}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+/* the basics */
+.bs{display:block;width:100%;height:auto}.bs text{font-size:16px}.bs .tx text{font-weight:400;font-size:15.5px}.bs .tx.small text{fill:var(--mute);font-size:14.5px}.bs .tx.no text{fill:var(--bad)}.bs .tx.ok text{fill:var(--acc)}.bs .tx.now text{font-weight:600}.bs .tx.l text{text-anchor:start}
+.bs .pk text{font-size:15px}.bs .pk.no rect{fill:var(--bad)}.bs .pk.no text{fill:var(--on)}.bs .pk.ok rect{fill:var(--acc)}.bs .pk.ok text{fill:var(--on)}
+.bs .dt circle{fill:var(--caller)}.bs .dt path{display:none;fill:none;stroke:var(--panel);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.bs .dt.ok circle{fill:var(--store)}.bs .dt.ok .v,.bs .dt.no .w{display:block}.bs .dt.no circle{fill:var(--bad)}.bs .dt.off circle{fill:color-mix(in srgb,var(--mute) 60%,var(--panel))}.bs .dt.job circle{fill:var(--queue)}
+.bs .sp circle{fill:none;stroke:color-mix(in srgb,var(--mute) 60%,var(--panel));stroke-width:1.5;stroke-dasharray:3 3}
+.bs .cl{--c:var(--mute)}.bs .cl rect{fill:color-mix(in srgb,var(--c) 12%,var(--panel));stroke:color-mix(in srgb,var(--c) 55%,var(--panel));stroke-width:1.5;transition:fill .25s,stroke .25s}.bs .cl text{font-size:14.5px}
+.bs .cl.ok,.bs .cl.c1{--c:var(--store)}.bs .cl.no{--c:var(--bad)}.bs .cl.c2{--c:var(--queue)}.bs .cl.c3{--c:var(--service)}.bs .cl.c4{--c:var(--vendor)}.bs .cl.c5{--c:var(--caller)}.bs .cl:is(.ok,.no,.c1,.c2,.c3,.c4,.c5) rect{fill:color-mix(in srgb,var(--c) 32%,var(--panel));stroke:var(--c)}.bs .cl.off text{fill:var(--mute);font-weight:400}.bs .cl.past rect{fill:color-mix(in srgb,var(--mute) 38%,var(--panel))}.bs .cl.gone{opacity:.35}
+.bs .e.open{stroke:var(--acc);stroke-width:4}.bs .e.bad{stroke:var(--bad);stroke-width:2.5}.bs .e.thin{stroke-width:1.25;stroke-dasharray:3 4}
+.bs .tx.r text{text-anchor:end}.bs .e.sw{stroke:var(--ink);stroke-width:4;stroke-linecap:round}.bs .pk.off{opacity:.45}
+.bs.tiny text,.bs.tiny .pk{display:none}.bs.tiny .cl text{display:block}
+.basic{max-width:1180px;margin-inline:auto}.pairs{display:grid;gap:14px}@media(min-width:720px){.pairs{grid-template-columns:1fr 1fr;gap:20px}}
+.panel{background:var(--panel);border-radius:16px;padding:14px 16px 16px;display:grid;gap:8px;grid-template-rows:auto auto 1fr auto;align-items:start}.panel h2{font-size:19px;line-height:1.35}.panel p{font-size:16px;line-height:1.5}.panel .meter{background:var(--bg);margin-top:4px}.panel .meter b{min-height:35px}.meter b.no{color:var(--bad)}.meter b.ok{color:var(--acc)}
+.basic.wide{display:grid;gap:26px}@media(min-width:960px){.basic.wide{grid-template-columns:1fr 1fr;gap:44px;align-items:start}}.tint .beats{background:none;padding:0;gap:16px}.tint .beats div{grid-template-columns:118px minmax(0,1fr)}@media(max-width:440px){.tint .beats div{grid-template-columns:1fr}}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,182px),1fr));gap:14px}.bgrp+.bgrp{margin-top:34px}
+.bcard{--l:light-dark(oklch(.5 .075 var(--h)),oklch(.77 .07 var(--h)));display:grid;gap:4px;align-content:start;background:var(--panel);border-radius:14px;padding:12px 14px 14px;text-decoration:none;color:var(--mute);font-size:15px;line-height:1.45}.bcard:hover{background:var(--soft)}.bcard b{color:var(--ink);font-size:17px;border-top:3px solid var(--l);padding-top:9px;margin-top:4px}.bcard em{font-style:normal;color:var(--l);font-size:14.5px}
+.pic{display:grid;align-items:center;aspect-ratio:400/240}.pic svg{pointer-events:none}
+@media(max-width:719px){.bctl{position:sticky;top:0;z-index:3;background:var(--bg);padding:8px 0;margin-block:-8px}}
+@media(max-width:560px){.cards{grid-template-columns:1fr 1fr;gap:10px}.bcard{padding:10px 11px 12px;font-size:14.5px}.panel{padding:12px 12px 14px}}
+@media(max-width:700px){.site h1:not([hidden])+nav a[href="#basics"]{display:none}}
+.bs .bm{fill:var(--worker);stroke:none}.bs .bm.two{fill:var(--queue)}

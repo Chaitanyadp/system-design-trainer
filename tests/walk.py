@@ -1,4 +1,4 @@
-"""Walks through every case in a real browser: python3 tests/walk.py [case ids]
+"""Walks through every case and every basic in a real browser: python3 tests/walk.py [case ids, or "basics"]
 Needs Playwright with Chromium. Claude, saving and speech are replaced by stand-ins, so no usage is spent."""
 import functools, http.server, json, pathlib, sys, threading
 from playwright.sync_api import sync_playwright
@@ -36,6 +36,28 @@ LABELS = """id => { const C = CASES[id], out = [], el = document.createElement('
   texts.forEach(({ t, b }, i) => { if (b.x < v.x || b.x + b.width > v.x + v.width || b.y < v.y || b.y + b.height > v.y + v.height) out.push(`step ${s}: "${t}" leaves the picture`); for (const x of boxes) if (over(b, x, 3)) out.push(`step ${s}: "${t}" sits on ${x.id}`); for (const y of texts.slice(i + 1)) if (over(b, y.b, 3)) out.push(`step ${s}: "${t}" sits on "${y.t}"`); }); }
  el.remove(); return [...new Set(out)]; }"""
 
+# Runs in the page: every animation of the basics, both sides, from the start to the end. Nothing may leave the picture, and no two texts may cover each other for long
+BASICS = """async ENDS => { const out = []; await Promise.all(Basics.files.map(f => new Promise(r => { const s = document.createElement('script'); s.src = `basics/${f}.js`; s.onload = r; s.onerror = r; document.body.append(s); })));
+ for (const i of Basics.list) for (const on of [false, true]) { const b = BASIC.all[i.id], who = `${i.id} ${on ? 'with' : 'without'}`, el = document.createElement('div'); el.style.cssText = 'position:fixed;left:0;top:0;width:400px'; el.innerHTML = Basics.small(b).replace(' tiny', '') + '<b></b>'; document.body.append(el);
+  const svg = el.firstChild, meter = el.lastChild, clock = Diagram.Clock(true), s = new Basics.Scene(svg, clock, meter), v = svg.viewBox.baseVal, near = {}; let done = false, t = 0; b.play(s, on).then(() => { done = true; });
+  while (!done && t < 30000) { await clock.advance(100); t += 100;
+   const seen = [...svg.querySelectorAll('g > g, g > g > g')].filter(g => g.getAttribute('transform') && g.isConnected && g.style.display !== 'none' && +getComputedStyle(g).opacity > .3), at = (g, e) => { const m = /translate\\(([-\\d.]+) ([-\\d.]+)/.exec(g.getAttribute('transform')), r = e.getBBox(); return { x: r.x + +m[1], y: r.y + +m[2], w: r.width, h: r.height }; };
+   for (const g of seen) if (!g.classList.contains('dt')) { const r = at(g, g); if (r.w && (r.x < -1 || r.x + r.w > v.width + 1 || r.y < v.y - 1 || r.y + r.h > v.y + v.height + 1)) out.push(`${who}: "${g.textContent || g.getAttribute('class')}" leaves the picture`); }
+   const T = seen.flatMap(g => [...g.querySelectorAll('text')].filter(e => e.textContent).map(e => ({ g, t: e.textContent, ...at(g, g.classList.contains('pk') ? g : e) })));
+   T.forEach((a, k) => T.slice(k + 1).forEach(c => { const key = a.t + ' / ' + c.t; if (a.g !== c.g && a.x < c.x + c.w - 3 && c.x < a.x + a.w - 3 && a.y < c.y + c.h - 5 && c.y < a.y + a.h - 5) { if ((near[key] = (near[key] || 0) + 1) === 7) out.push(`${who}: "${key}" cover each other at ${t} ms`); } else near[key] = 0; })); }
+  if (!done) out.push(`${who}: never ends`); if (meter.textContent !== ENDS[i.id]?.[+on]) out.push(`${who}: ends with ${meter.textContent}`); if (t > 15000) out.push(`${who}: takes ${t / 1000} seconds`); el.remove(); }
+ return [...new Set(out)]; }"""
+
+# The number at the end of each animation, without the idea and with it. The captions count on them
+ENDS = {
+    "queue": ["9", "0"], "balancer": ["10", "3"], "backpressure": ["9", "0"], "cache": ["8", "2"], "flight": ["9", "1"], "little": ["20", "0"],
+    "push": ["10", "1"], "index": ["60", "4"], "log": ["0", "8"], "replica": ["9", "2"], "shard": ["12", "4"], "ring": ["18 of 24", "6 of 24"],
+    "bloom": ["4", "1"], "retry": ["8", "2"], "idem": ["$100", "$50"], "breaker": ["0 of 6", "6 of 6"], "outbox": ["1", "0"], "wal": ["$90", "$120"],
+    "version": ["4, but it should be 3", "3"], "lease": ["from A, out of date", "from B"], "quorum": ["2", "1"], "testset": ["4", "2"],
+    "context": ["no", "yes"], "embed": ["Money transfer fees", "Refunds and returns"], "chunk": ["40 pages", "1 paragraph"], "rerank": ["5", "1"],
+    "reuse": ["30", "14"], "gpu": ["17", "11"], "loop": ["0", "1"]
+}
+
 STAGES = ["watch", "clarify", "size", "decide", "break", "mock", "recall"]
 bad = []
 def fail(m): bad.append(m); print("  " + m)
@@ -50,8 +72,8 @@ with sync_playwright() as p:
         return pg
     pg = page(1280, 900, "dark", "desktop")
     pg.goto(URL, wait_until="domcontentloaded"); pg.wait_for_selector(".st.ready")
-    ids = sys.argv[1:] or pg.evaluate("CATALOG.flatMap(g=>g.lines.flatMap(l=>l.cases.filter(c=>c.ready).map(c=>c.id)))")
-    def go(pg, h): pg.evaluate("h=>{location.hash=h}", h); pg.wait_for_function("h=>document.querySelector('#tabs [aria-current]')?.hash==='#'+h||!h.includes('-')", arg=h); pg.wait_for_timeout(60)
+    ids = [a for a in sys.argv[1:] if a != "basics"] if len(sys.argv) > 1 else pg.evaluate("CATALOG.flatMap(g=>g.lines.flatMap(l=>l.cases.filter(c=>c.ready).map(c=>c.id)))")
+    def go(pg, h): pg.evaluate("h=>{location.hash=h}", h); pg.wait_for_function("h=>h.startsWith('basics-')?!!document.querySelector('#bplay'):document.querySelector('#tabs [aria-current]')?.hash==='#'+h||!h.includes('-')", arg=h); pg.wait_for_timeout(60)
     for c in ids:
         print(c); before = len(bad)
         go(pg, f"{c}-watch"); pg.wait_for_selector(".scene"); C = pg.evaluate("""id=>{const c=CASES[id];return{scenes:c.watch.map(w=>w.t),n:c.decisions.length,opts:c.decisions.map(d=>d.opts.map(o=>!!o.best)),breaks:c.breaks.length,pick:c.pick,q:c.questions.length,gone:Object.entries(c.parts).filter(([,p])=>p.gone).map(([k,p])=>[k,p.hurts.length]),pushes:c.pushes.length,inputs:c.size.inputs.map(i=>[i.k,i.min,i.max])}}""", c)
@@ -115,6 +137,29 @@ with sync_playwright() as p:
         pg.wait_for_timeout(1000); s = pg.evaluate("id=>SAVED[id]", c)
         if not s or len(s["cards"]) != 1 or len(s["scores"]) != 1 or s["watched"] != len(C["scenes"]): fail(f"{c}: progress wasn't saved: {s and [len(s['cards']), len(s['scores']), s['watched']]}")
         print("  walked through" if len(bad) == before else f"  {len(bad)-before} problems")
+    # The basics: every animation, the list, and one page from Play to the daily review
+    if "basics" in sys.argv or len(sys.argv) == 1:
+        print("basics"); before = len(bad)
+        for m in pg.evaluate(BASICS, ENDS): fail(m)
+        go(pg, "basics"); pg.wait_for_function("()=>document.querySelectorAll('.pic svg').length===Basics.list.length", timeout=30000)
+        go(pg, "basics-gpu"); pg.wait_for_selector("#bplay"); pg.select_option("#speed", "1.5"); pg.click("#bplay"); pg.wait_for_timeout(400); a = pg.inner_text("#bm0"); pg.click("text=Pause"); pg.wait_for_timeout(150); a = pg.inner_text("#bm0"); pg.wait_for_timeout(700)
+        if pg.inner_text("#bm0") != a: fail("basics: Pause doesn't stop the animation")
+        pg.click("text=Resume"); pg.wait_for_selector("text=Play again", timeout=20000)
+        if (pg.inner_text("#bm0"), pg.inner_text("#bm1")) != ("17", "11"): fail("basics: the numbers at the end are wrong")
+        pg.click("text=Show the answer"); pg.wait_for_selector("#bans li"); go(pg, "basics"); pg.wait_for_selector(".bcard em")
+        pg.wait_for_timeout(1000)
+        if not pg.evaluate("SAVED.basics?.shown['seen-gpu'] && SAVED.basics.shown.gpu"): fail("basics: progress wasn't saved")
+        for i in pg.evaluate("Basics.list.map(b=>b.id)"):
+            go(pg, f"basics-{i}"); pg.wait_for_function("()=>document.querySelector('#bm0')?.textContent!==undefined&&document.querySelectorAll('.panel svg g').length>6", timeout=5000)
+        ph = page(390, 844, "dark", "phone"); ph.goto(URL + "#basics-gpu", wait_until="domcontentloaded"); ph.wait_for_selector("#bplay"); ph.select_option("#speed", "1.5"); ph.click("#bplay"); ph.wait_for_timeout(1500)
+        if ph.inner_text("#bm1") == ph.inner_text("#bm0"): fail("basics: on a phone, both sides run at once")
+        ph.wait_for_selector("text=Play again", timeout=30000)
+        if (ph.inner_text("#bm0"), ph.inner_text("#bm1")) != ("17", "11"): fail("basics: the numbers at the end are wrong on a phone")
+        ph.context.close()
+        go(pg, "basics-queue"); pg.wait_for_selector("#bplay"); pg.click("#bplay"); pg.wait_for_timeout(100); go(pg, "home"); pg.wait_for_selector(".st.ready")
+        if pg.evaluate("Basics.playing"): fail("basics: an animation runs on after you leave")
+        print("  walked through" if len(bad) == before else f"  {len(bad)-before} problems")
+    if not ids: b.close(); print(f"\n{len(bad)} problems" if bad else "\nEverything works"); sys.exit(1 if bad else 0)
     # Review collects cards from every case, and the map shows progress
     go(pg, "review"); pg.wait_for_selector("text=Turn the card"); n = int(pg.inner_text("#due")); pg.click("text=Turn the card"); pg.click("text=Missed it"); pg.wait_for_timeout(60)
     if int(pg.inner_text("#due")) != n - 1: fail("review: the count didn't go down")
@@ -131,7 +176,7 @@ with sync_playwright() as p:
     # Layout at three widths in both themes, without Claude, and with reduced motion on the phone
     for w, h, theme in [(390, 844, "light"), (390, 844, "dark"), (820, 1100, "dark"), (1280, 900, "light"), (1920, 1080, "dark")]:
         q = page(w, h, theme, f"{w}px {theme}", False, reduced_motion="reduce" if w == 390 else "no-preference"); q.goto(URL, wait_until="domcontentloaded"); q.wait_for_selector(".st.ready")
-        for h2 in ["home", "review"] + [f"{c}-{s}" for c in ids for s in STAGES]:
+        for h2 in ["home", "review", "basics"] + ["basics-" + i for i in q.evaluate("Basics.list.map(b=>b.id)")] + [f"{c}-{s}" for c in ids for s in STAGES]:
             q.evaluate("h=>{location.hash=h}", h2); q.wait_for_timeout(90)
             wide = q.evaluate("document.documentElement.scrollWidth-innerWidth")
             if wide > 0: fail(f"{w}px {theme} {h2}: {wide}px too wide")

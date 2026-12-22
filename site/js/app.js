@@ -12,20 +12,21 @@ const fresh = () => ({ k: 0, b: 0, scene: 0, part: null, gone: false, playing: f
 
 /* ---------- cases load when you open them ---------- */
 const waits = {};
-function load(id) {
-  if (CASES[id]) return Promise.resolve(Diagram.prepare(CASES[id]));
-  return waits[id] ??= new Promise((ok, no) => {
-    const s = document.createElement("script"); s.src = `cases/${id}.js`;
-    s.onload = () => CASES[id] ? ok(Diagram.prepare(CASES[id])) : no(); s.onerror = () => { delete waits[id]; s.remove(); no(); };
-    document.body.append(s);
-  });
-}
+const script = src => waits[src] ??= new Promise((ok, no) => {
+  const s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = () => { delete waits[src]; s.remove(); no(); }; document.body.append(s);
+});
+const load = async id => { if (!CASES[id]) await script(`cases/${id}.js`); return Diagram.prepare(CASES[id]); };
+const loadBasics = () => Promise.all(Basics.files.map(f => script(`basics/${f}.js`)));
 
 /* ---------- cards ---------- */
 const cardsOf = c => [...c.decisions.map(d => ({ case: c, id: d.id, t: d.short, q: d.ask, beats: d.beats })), ...c.breaks.map(b => ({ case: c, id: "b-" + b.id, t: b.t, q: `${b.t}. ${b.ask}`, a: b.a }))];
 const dueAt = (r, now = Date.now()) => !r || r.due <= now;
 // A card joins the daily review once you've seen its answer
-function reviewList() { return READY.filter(c => CASES[c.id]).flatMap(c => { const s = Store.of(c.id); return cardsOf(CASES[c.id]).filter(k => s.shown[k.id] || s.cards[k.id]).map(k => ({ ...k, r: s.cards[k.id] })); }); }
+const GROUND = { id: "basics", name: "Basics" }; // keeps the cards of the basics, in the same way as a case does
+function reviewList() {
+  const known = (c, cards) => { const s = Store.of(c.id); return cards.filter(k => s.shown[k.id] || s.cards[k.id]).map(k => ({ ...k, case: c, r: s.cards[k.id] })); };
+  return [...READY.filter(c => CASES[c.id]).flatMap(c => known(CASES[c.id], cardsOf(CASES[c.id]))), ...known(GROUND, Basics.list.filter(b => BASIC.all[b.id]).map(b => ({ id: b.id, t: b.name, q: `${b.name}. ${BASIC.all[b.id].ask}`, a: BASIC.all[b.id].ans })))];
+}
 const progress = id => { const s = Store.of(id), n = Object.keys(s.shown).filter(k => !/^[bp]-/.test(k)).length; return { s, n, began: s.watched || s.asked || n || s.scores.length }; };
 
 /* ---------- shared pieces ---------- */
@@ -52,12 +53,37 @@ function home() {
     <h1>${all.length} systems to design, ${READY.length} ready now</h1>
     <p class="lead">Each one starts with a walkthrough. Then you make the decisions, break the design, and defend it out loud.</p>
     <div class="row"><a class="btn go" href="#${up.id}-${last ? (last.s.watched ? "decide" : "watch") : "watch"}">${last ? "Continue" : "Start"} with ${last ? "" : "the "}${up.name}</a>${READY.length > 1 ? `<button data-act="surprise">Surprise mock interview</button>` : ""}</div>
-    ${due ? `<p><a href="#review">${due} card${due > 1 ? "s" : ""} to review today</a></p>` : ""}</div>
+    <p>${due ? `<a href="#review">${due} card${due > 1 ? "s" : ""} to review today</a><br>` : ""}<a href="#basics">${Basics.list.length} basics, each in one short animation</a></p></div>
     <a class="peek" id="peek" href="#${up.id}-watch" data-id="${up.id}" aria-label="Watch the walkthrough: ${up.name}"></a></div></section>
   <section class="band map"><div class="in">${CATALOG.map(g => `<h2 class="grp">${g.group}</h2>${g.lines.map(l => `<div class="ln" style="--h:${l.hue}"><h3>${l.name}</h3><ol class="sts">${l.cases.map(station).join("")}</ol></div>`).join("")}`).join("")}
     <p class="mute small foot">A line starting with + is a twist: the interviewer changes one requirement, and you redo only what changes. The people and numbers in the cases are invented for practice. "Seen in practice" links go to real engineering write-ups.</p></div></section>`;
 }
 function peek() { const el = $("#peek"); if (!el) return; load(el.dataset.id).then(c => { if (!el.isConnected) return; const d = Diagram.draw(c, {}); el.innerHTML = `<svg class="mini" viewBox="${d.view}" aria-hidden="true">${d.svg}</svg><span>${c.name}: ${c.watch.length} steps, about ${Math.round(c.watch.reduce((t, w) => t + w.say.split(" ").length, 0) / 170 + 1)} minutes</span>`; }).catch(() => {}); }
+
+/* ---------- the basics ---------- */
+const seenIt = id => Store.of("basics").shown["seen-" + id], pics = {};
+function basics() {
+  const n = Basics.list.filter(b => seenIt(b.id)).length;
+  return `<section class="band hero"><div class="in stackv"><h1>${Basics.list.length} basics, each in one short animation</h1>
+    <p class="lead">You see the same work twice: once without the idea, and once with it. The cases on the map are built from these.${n ? ` You've watched ${n} of them.` : ""}</p></div></section>
+  <section class="band">${BASICS.map(g => `<div class="in bgrp" style="--h:${g.hue}"><h2 class="grp">${g.group}</h2><div class="cards">${g.items.map(b => `<a class="bcard" href="#basics-${b.id}"><span class="pic" data-b="${b.id}">${pics[b.id] || ""}</span><b>${b.name}</b><span>${b.line}</span>${seenIt(b.id) ? "<em>Watched</em>" : ""}</a>`).join("")}</div></div>`).join("")}</section>`;
+}
+async function drawPics() { // one after the other, so that the page stays quick
+  try { await loadBasics(); } catch { return; }
+  for (const el of main.querySelectorAll(".pic:empty")) { if (!el.isConnected) return; const b = BASIC.all[el.dataset.b]; el.innerHTML = Basics.small(b); await Basics.still(b, el.firstChild, true); pics[b.id] = el.innerHTML; await new Promise(r => setTimeout(r)); }
+}
+const bAnswer = b => Store.of("basics").shown[b.id] ? `${list(b.ans)}<p class="mute">This question comes back in your daily review.</p>` : `<div class="row"><button class="go" data-act="bshow">Show the answer</button><span class="mute">Say yours first.</span></div>`;
+function basic() {
+  const i = Basics.list.findIndex(b => b.id === U.basic), info = Basics.list[i], b = BASIC.all[info.id], [prev, next] = [Basics.list[i - 1], Basics.list[i + 1]], used = READY.filter(c => info.cases.includes(c.id));
+  return `<section class="band"><div class="in stackv basic"><div><span class="count">${info.group}</span><h1>${info.name}</h1><p class="lead">${info.line}</p></div>
+    <div class="row bctl"><button class="go" data-act="bplay" id="bplay">Play</button><label for="speed" class="mute">Speed <select id="speed">${[.5, .75, 1, 1.5].map(v => `<option value="${v}"${v === U.speed ? " selected" : ""}>${v}×</option>`).join("")}</select></label></div>
+    <div class="pairs" id="pair">${Basics.panels(b)}</div></div></section>
+  <section class="band tint"><div class="in basic wide"><dl class="beats"><div><dt>Use it when</dt><dd>${b.use}</dd></div><div><dt>It costs</dt><dd>${b.cost}</dd></div><div><dt>Skip it when</dt><dd>${b.skip}</dd></div></dl>
+    <div class="stackv"><h2>How to say it</h2><p class="lead">“${b.say}”</p></div></div></section>
+  <section class="band"><div class="in stackv basic"><h2>Quick question</h2><p class="lead">${b.ask}</p><div id="bans" class="stackv">${bAnswer(b)}</div>
+    <p>${used.length ? `You'll meet it in ${used.map(c => `<a href="#${c.id}-watch">${c.name}</a>`).join(", ")}.` : `You'll need it for a case that's still to come: ${info.later}.`}</p>
+    <div class="row apart">${prev ? `<a class="btn" href="#basics-${prev.id}">Back: ${prev.name}</a>` : `<a class="btn" href="#basics">All basics</a>`}${next ? `<a class="btn go" href="#basics-${next.id}">Next: ${next.name}</a>` : `<a class="btn go" href="#home">To the cases</a>`}</div></div></section>`;
+}
 
 /* ---------- review across cases ---------- */
 function flash(cur, empty) {
@@ -69,7 +95,7 @@ const pick = l => l.find(c => c.case.id + "/" + c.id === U.card) || l.find(c => 
 function review() {
   const all = reviewList(), due = all.filter(c => dueAt(c.r)), cur = pick(all); U.cur = cur;
   return `<section class="band"><div class="in stackv narrow"><h1>${due.length ? `${due.length} card${due.length > 1 ? "s" : ""} to answer today` : "Nothing to review today"}</h1>
-    <p>${all.length ? "Cards come from every case you've worked on. The ones you miss come back tomorrow. The ones you know wait longer each time." : "Cards appear here after you've seen their answers in a case. Make a few decisions first."}</p>
+    <p>${all.length ? "Cards come from the cases and basics you've worked on. The ones you miss come back tomorrow. The ones you know wait longer each time." : "Cards appear here after you've seen their answers in a case. Make a few decisions first."}</p>
     ${flash(cur && { ...cur, from: cur.case.name }, "")}
     <div class="row">${all.length ? "" : `<a class="btn go" href="#home">Choose a case</a>`}<button data-act="surprise">Surprise mock interview</button></div></div></section>`;
 }
@@ -79,7 +105,7 @@ const two = (caption, more = "") => `<section class="band"><div class="in two${m
 const capRow = `<div class="cap"><span id="cap"></span><button class="mini" data-act="replay" id="replay">Replay</button></div>`;
 const V = {
   watch: () => two(`<div class="ctl" role="group" aria-label="Walkthrough controls"><button data-act="step" data-v="-1" id="prev">Back</button><button class="go" data-act="play" id="play">Play</button><button data-act="step" data-v="1" id="next">Next</button>
-    <label for="speed"><span>Speed</span> <select id="speed">${[.75, 1, 1.5].map(v => `<option value="${v}"${v === U.speed ? " selected" : ""}>${v}×</option>`).join("")}</select></label>${AI.tts ? `<button data-act="voice" id="voice" aria-pressed="${U.voice}">${U.voice ? "Reading aloud" : "Read aloud"}</button>` : ""}</div>`, `<ol class="chap" id="chap" aria-label="Steps"></ol>`),
+    <label for="speed"><span>Speed</span> <select id="speed">${[.75, 1, 1.5].map(v => `<option value="${v}"${v === U.speed ? " selected" : ""}>${v}×</option>`).join("")}</select></label>${AI.tts ? `<button data-act="voice" id="voice" aria-pressed="${U.voice}">${U.voice ? "Reading aloud" : "Read aloud"}</button>` : ""}</div>`, `<div class="stackv"><ol class="chap" id="chap" aria-label="Steps"></ol><p class="mute">Basics in this case: ${Basics.list.filter(b => b.cases.includes(C.id)).map(b => `<a href="#basics-${b.id}">${b.name}</a>`).join(", ")}</p></div>`),
   decide: () => two(capRow), break: () => two(capRow),
 
   clarify() {
@@ -203,7 +229,7 @@ async function runFrom(auto) {
 }
 function toScene(i) { const auto = U.playing && !U.paused; hush(); U.scene = Math.max(0, Math.min(C.watch.length - 1, i)); runFrom(auto); }
 function pause(on) { U.paused = on; if (on) { stage.clock.pause(); AI.tts?.pause().catch(() => {}); } else { stage.clock.resume(); AI.tts?.resume().catch(() => {}); } controls(); }
-function halt() { U.loop++; U.playing = U.paused = false; if (stage) { stage.stop(); stage.clock.resume(); } hush(); }
+function halt() { Basics.stop(); U.loop++; U.playing = U.paused = false; if (stage) { stage.stop(); stage.clock.resume(); } hush(); }
 
 /* ---------- render ---------- */
 // Runs a repaint without losing the reader's place in a field or on a button
@@ -217,7 +243,7 @@ const side = () => { const el = $("#side"); if (el && SIDE[U.st]) keep(() => { e
 function render(top) {
   keep(() => {
     const live = SIDE[U.st] && U.page === "case";
-    main.innerHTML = U.page === "home" ? home() : U.page === "review" ? review() : V[U.st]();
+    main.innerHTML = U.page === "home" ? home() : U.page === "review" ? review() : U.page === "basics" ? basics() : U.page === "basic" ? basic() : V[U.st]();
     stage = null;
     if (U.page === "case" && $("#stage")) stage = new Stage($("#stage"), C);
     if (live) { $("#side").innerHTML = SIDE[U.st](); ({ watch: () => { paintWatch(); controls(); }, decide: () => paintDecide(false), break: () => paintBreak(top) })[U.st](); }
@@ -225,14 +251,14 @@ function render(top) {
     if (U.st === "size" && U.page === "case") sizes();
     if (U.st === "mock" && U.page === "case") tick();
   });
-  chrome(); if (U.page === "home") peek(); if (top) scrollTo(0, 0);
+  chrome(); if (U.page === "home") peek(); if (U.page === "basics") drawPics(); if (U.page === "basic") Basics.show(BASIC.all[U.basic], $("#pair")); if (top) scrollTo(0, 0);
 }
 function chrome() {
   const inCase = U.page === "case"; $("#where").textContent = inCase ? C.name : ""; $("#where").hidden = !inCase; $("#tabs").hidden = !inCase;
   if (inCase) { const made = C.decisions.filter(d => S.shown[d.id]).length, broke = C.breaks.filter(b => S.shown["b-" + b.id]).length, extra = { decide: made && `${made}/${C.decisions.length}`, break: broke && `${broke}/${C.breaks.length}` };
     $("#tabs .in").innerHTML = Object.entries(STAGES).map(([k, n]) => `<a href="#${C.id}-${k}"${k === U.st ? ' aria-current="page"' : ""}>${n}${extra[k] ? ` <small>${extra[k]}</small>` : ""}</a>`).join("");
     const cur = $("#tabs [aria-current]"), box = $("#tabs .in"); if (cur) box.scrollLeft = cur.offsetLeft - box.clientWidth / 2 + cur.offsetWidth / 2; }
-  for (const a of document.querySelectorAll(".site a[href^='#']")) a.hash === "#" + U.page ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current");
+  for (const a of document.querySelectorAll(".site a[href^='#']")) a.hash === "#" + (U.page === "basic" ? "basics" : U.page) ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current");
   const due = reviewList().filter(c => dueAt(c.r)).length; $("#due").textContent = due || ""; $("#due").hidden = !due;
 }
 function sizes() {
@@ -307,6 +333,11 @@ const ACT = {
   card(v) { U.card = v; U.flip = false; render(); scrollTo(0, 0); }, flip() { U.card = U.cur.case.id + "/" + U.cur.id; U.flip = true; render(); },
   rate(v) { const c = U.cur, s = Store.of(c.case.id), gap = v === "0" ? 1 : v === "1" ? 3 : Math.min(60, Math.max(7, (s.cards[c.id]?.gap || 0) * 2)); s.cards[c.id] = { gap, at: Date.now(), due: Date.now() + gap * DAY - 4 * 36e5 }; Store.save(c.case.id); U.card = null; U.flip = false; render(true); },
   peek(v) { U.seen[v] = 1; render(); }, rehide() { U.seen = {}; render(); },
+  bplay() {
+    const p = $("#bplay"), id = U.basic; if (Basics.playing) { const on = !Basics.paused; Basics.pause(on); p.textContent = on ? "Resume" : "Pause"; return; }
+    p.textContent = "Pause"; Basics.play(BASIC.all[id], $("#pair"), U.speed, () => { p.textContent = "Play again"; if (!seenIt(id)) { Store.of("basics").shown["seen-" + id] = true; Store.save("basics"); } });
+  },
+  bshow() { Store.of("basics").shown[U.basic] = true; Store.save("basics"); $("#bans").innerHTML = bAnswer(BASIC.all[U.basic]); chrome(); },
   surprise() { const l = READY.filter(c => c.id !== U.id || READY.length === 1), c = l[Math.floor(Math.random() * l.length)]; location.hash = c.id + "-mock"; }
 };
 const press = e => { const b = e.target.closest("[data-act]"); if (b && !b.disabled) { ACT[b.dataset.act](b.dataset.v); return true; } };
@@ -321,14 +352,15 @@ main.addEventListener("input", e => { const d = e.target.dataset;
   if (d.t) { S.text[d.t] = e.target.value; if (mic === d.t) base = e.target.value; Store.save(C.id); }
   if (d.s) { S.size[d.s] = +e.target.value; sizes(); Store.save(C.id); }
   if (d.q) { const i = +d.q; S.ask = e.target.checked ? [...S.ask, i] : S.ask.filter(x => x !== i); Store.save(C.id); render(); } });
-main.addEventListener("change", e => { if (e.target.id === "speed") { U.speed = +e.target.value; if (stage) stage.clock.speed = U.speed; AI.tts?.setRate?.(Math.min(1.5, U.speed)); } if (e.target.id === "len") U.len = +e.target.value; if (e.target.id === "hear") U.hear = e.target.checked; });
+main.addEventListener("change", e => { if (e.target.id === "speed") { U.speed = +e.target.value; if (stage) stage.clock.speed = U.speed; Basics.speed(U.speed); AI.tts?.setRate?.(Math.min(1.5, U.speed)); } if (e.target.id === "len") U.len = +e.target.value; if (e.target.id === "hear") U.hear = e.target.checked; });
 
-/* ---------- which page is open: #home, #review or #<case>-<stage> ---------- */
+/* ---------- which page is open: #home, #basics, #basics-<id>, #review or #<case>-<stage> ---------- */
 function where() {
   const h = location.hash.slice(1), i = h.lastIndexOf("-"), id = h.slice(0, i), st = h.slice(i + 1);
-  return h === "review" ? { page: "review" } : i > 0 && READY.some(c => c.id === id) && STAGES[st] ? { page: "case", id, st } : { page: "home" };
+  if (id === "basics" && Basics.list.some(b => b.id === st)) return { page: "basic", basic: st };
+  return h === "review" || h === "basics" ? { page: h } : i > 0 && READY.some(c => c.id === id) && STAGES[st] ? { page: "case", id, st } : { page: "home" };
 }
-const begun = () => Promise.all(READY.filter(c => Store.of(c.id).at).map(c => load(c.id).catch(() => {})));
+const begun = () => Promise.all([...READY.filter(c => Store.of(c.id).at).map(c => load(c.id)), Store.of("basics").at && loadBasics()].map(p => Promise.resolve(p).catch(() => {})));
 async function route() {
   halt(); if (mic) AI.dict?.stop().catch(() => {});
   const w = where(), at = location.hash; let changed = false;
@@ -337,7 +369,10 @@ async function route() {
     try { C = await load(w.id); } catch { main.innerHTML = `<div class="band stackv"><h1>This case didn't load</h1><p>Check your connection, then try again.</p><div class="row"><a class="btn go" href="#home">Back to the map</a></div></div>`; U.id = ""; return; }
     if (at !== location.hash) return;
     S = Store.of(w.id); if (changed) U.scene = S.watched < C.watch.length ? S.watched : 0;
-  } else await begun();
+  } else {
+    await begun();
+    if (w.page === "basic") try { await loadBasics(); } catch { main.innerHTML = `<div class="band stackv"><h1>The animations didn't load</h1><p>Check your connection, then try again.</p><div class="row"><a class="btn go" href="#home">Back to the map</a></div></div>`; return; }
+  }
   if (at !== location.hash) return;
   if (w.page !== U.page || w.page === "review") Object.assign(U, { card: null, flip: false });
   Object.assign(U, { st: "" }, w); render(true);
