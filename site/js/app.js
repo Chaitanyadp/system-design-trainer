@@ -8,7 +8,7 @@ const START = "rag"; // suggested first case
 
 let C = null, S = null, stage = null; // open case, what you've done in it, its live diagram
 let U = { page: "home", id: "", st: "", speed: 1, voice: false, hear: false, len: 15 }; // this visit only
-const fresh = () => ({ k: 0, b: 0, scene: 0, part: null, gone: false, playing: false, paused: false, loop: 0, seen: {}, card: null, flip: false, fb: {}, busy: {}, ctl: {}, mock: null, chat: [], err: "" });
+const fresh = () => ({ k: 0, b: 0, scene: 0, part: null, gone: false, playing: false, paused: false, loop: 0, seen: {}, card: null, flip: false, open: {}, fb: {}, busy: {}, ctl: {}, mock: null, chat: [], err: "" });
 
 /* ---------- cases load when you open them ---------- */
 const waits = {};
@@ -106,10 +106,11 @@ const V = {
       ${AI.sample ? "" : `<p class="mute">${AI.known ? "Claude isn't available in this view, so practise with the follow-up questions below." : "Connecting to Claude. The follow-up questions below work without it."}</p>`}`
       : `<div class="row apart"><div class="clock" id="clock" role="timer"></div><div class="row">${m.done ? `<button class="go" data-act="again">New interview</button>` : U.busy.mock ? `<button data-act="stop" data-v="mock">Stop</button>` : `<button data-act="finish"${U.chat.length < 3 ? " disabled" : ""}>Finish and score</button>`}</div></div>
       <div class="chat">${U.chat.slice(1).map(c => `<div class="msg ${c.role === "user" ? "me" : ""}">${c.role === "user" ? "" : "<b>Interviewer</b>\n"}${esc(c.content)}</div>`).join("")}<div class="msg mute" id="live" aria-live="polite"${U.busy.mock ? "" : " hidden"}>${U.busy.mock ? "Thinking" : ""}</div></div>
-      ${U.err ? `<p class="bad">${esc(U.err)}</p>` : ""}${m.done ? marks(m.done) : `${answerBox("mock", "Your answer", "Talk through it as you would in the room")}<div class="row"><button class="go" data-act="send"${U.busy.mock ? " disabled" : ""}>Answer</button>${micBtn("mock")}</div>`}`;
+      ${U.err ? `<p class="bad">${esc(U.err)}</p>` : ""}${m.done ? marks(m.done) : `${answerBox("mock", "Your answer", "Talk through it as you would in the room")}<div class="row"><button class="go" data-act="send"${U.busy.mock ? " disabled" : ""}>Answer</button>${micBtn("mock")}<button id="hush" data-act="hush"${U.talking ? "" : " hidden"}>Stop reading aloud</button></div>`}`;
     return `<section class="band"><div class="in stackv narrow">${top}${!m && last ? `<h3>Your last score, ${new Date(last.at).toLocaleDateString()}</h3>${marks(last)}` : ""}</div></section>
-    ${m && !m.done ? "" : `<section class="band tint"><div class="in"><h2>Questions they'll push on</h2>${C.pushes.map(p => { const id = "p-" + p.id, open = S.shown[id];
-      return `<div class="item stackv"><h3>${p.q}</h3>${open ? "" : `${answerBox(id, "Your answer", "Two or three sentences")}<div class="row"><button class="go" data-act="show" data-v="${id}">Compare answers</button>${micBtn(id)}</div>`}${open ? `${S.text[id] ? `<p><b>You said:</b> ${esc(S.text[id])}</p>` : ""}<div class="pair"><p class="mute"><b>Weak.</b> “${p.weak}”</p><p><b>Strong.</b> “${p.strong}”</p></div>` : ""}</div>`; }).join("")}</div></section>`}`;
+    ${m && !m.done ? "" : `<section class="band tint"><div class="in"><h2>Questions they'll push on</h2><p class="mute">Answer in two or three sentences, then compare.</p><div class="items">${C.pushes.map((p, i) => { const id = "p-" + p.id, open = S.shown[id];
+      return `<details class="item" data-push="${id}"${U.open[id] ?? i === 0 ? " open" : ""}><summary><span>${p.q}</span>${open ? "<small>Answered</small>" : ""}</summary><div class="stackv">${open ? `${S.text[id] ? `<p><b>You said:</b> ${esc(S.text[id])}</p>` : ""}<div class="pair"><p class="mute"><b>Weak.</b> “${p.weak}”</p><p><b>Strong.</b> “${p.strong}”</p></div>`
+        : `${answerBox(id, "Your answer", "Two or three sentences")}<div class="row"><button class="go" data-act="show" data-v="${id}">Compare answers</button>${micBtn(id)}</div>`}</div></details>`; }).join("")}</div></div></section>`}`;
   },
   recall() {
     const all = cardsOf(C).map(c => ({ ...c, r: S.cards[c.id] })), due = all.filter(c => dueAt(c.r)), cur = pick(all), now = Date.now(); U.cur = cur;
@@ -179,14 +180,21 @@ function controls() {
   $("#prev").disabled = U.scene === 0; $("#next").disabled = U.scene === C.watch.length - 1;
 }
 const hush = () => { AI.tts?.stop().catch(() => {}); };
+// Speech didn't finish: stop the walkthrough if you or the browser ended it, otherwise carry on at reading speed
+function unsaid(e) {
+  if (["not_granted", "unavailable", "rate_limited"].includes(e?.code)) { U.voice = false; if (e.code === "not_granted") AI.tts = null; const b = $("#voice"); if (b) { b.setAttribute("aria-pressed", false); b.textContent = "Read aloud"; b.hidden = !AI.tts; } }
+  return e?.code === "stopped" && !["stopped", "replaced"].includes(e.reason) ? "stop" : "silent";
+}
+AI.onTts = t => t.onState?.(({ state }) => { U.talking = state !== "idle"; const b = $("#hush"); if (b) b.hidden = !U.talking; });
 async function runFrom(auto) {
   const me = ++U.loop; Object.assign(U, { playing: auto, paused: false, part: null, gone: false }); stage.stop(); stage.clock.resume(); stage.clock.speed = U.speed;
   for (;;) {
     const w = C.watch[U.scene]; paintWatch(); side(); controls();
     const read = w.say.split(" ").length / 3.1 * 1000, t0 = performance.now();
-    const spoken = U.voice && AI.tts ? AI.tts.speak(w.say, { rate: Math.min(1.5, U.speed), language: "en" }).then(() => true, e => { if (["not_granted", "unavailable", "rate_limited"].includes(e?.code)) { U.voice = false; if (e.code === "not_granted") AI.tts = null; } return e?.reason === "viewer_stopped" ? "stopped" : true; }) : null;
+    const spoken = U.voice && AI.tts ? AI.tts.speak(w.say, { rate: Math.min(1.5, U.speed), language: "en" }).then(() => "said", unsaid) : "silent";
     let ok = await stage.run(w.go); if (me !== U.loop) return;
-    if (spoken) { if (await spoken === "stopped") U.playing = false; } else if (U.playing) ok = await stage.clock.during(Math.max(900, read - (performance.now() - t0) * U.speed));
+    const how = await spoken; if (me !== U.loop) return;
+    if (how === "stop") U.playing = false; else if (how === "silent" && U.playing) ok = await stage.clock.during(Math.max(900, read - (performance.now() - t0) * U.speed));
     if (me !== U.loop || !ok) return;
     if (S.watched <= U.scene) { S.watched = U.scene + 1; Store.save(C.id); }
     if (U.playing && U.scene < C.watch.length - 1) { await stage.clock.during(350); if (me !== U.loop) return; U.scene++; continue; }
@@ -292,7 +300,7 @@ const ACT = {
   b(v) { U.b = +v; side(); paintBreak(true); if (innerWidth < 1160) toStage(); }, replay() { stage.run(goNow); },
   show(v) { S.shown[v] = true; Store.save(C.id); if (U.st === "decide") { const weak = !C.decisions[U.k].opts[S.picks[v]].best; side(); if (weak) paintDecide(true); } else if (U.st === "break") side(); else render(); chrome(); },
   asked() { S.asked = true; Store.save(C.id); render(); }, reask() { S.asked = false; S.ask = []; Store.save(C.id); render(); },
-  check, mic: speakTo, stop(v) { U.ctl[v]?.abort(); },
+  check, hush, mic: speakTo, stop(v) { U.ctl[v]?.abort(); },
   start() { U.len = +$("#len").value; U.hear = !!$("#hear")?.checked; U.chat = [{ role: "user", content: AI.brief(C, U.len) }]; U.mock = { end: Date.now() + U.len * 6e4 }; S.text.mock = ""; turn(); },
   send() { const t = (S.text.mock || "").trim(); if (!t || U.busy.mock) return; if (mic) AI.dict.stop().catch(() => {}); hush(); U.chat.push({ role: "user", content: t }); S.text.mock = ""; base = ""; Store.save(C.id); turn(); },
   finish, again() { U.mock = null; U.chat = []; render(true); },
@@ -303,6 +311,7 @@ const ACT = {
 };
 const press = e => { const b = e.target.closest("[data-act]"); if (b && !b.disabled) { ACT[b.dataset.act](b.dataset.v); return true; } };
 main.addEventListener("click", press);
+main.addEventListener("toggle", e => { const id = e.target.dataset?.push; if (id) U.open[id] = e.target.open; }, true);
 document.addEventListener("keydown", e => {
   if ((e.key === "Enter" || e.key === " ") && e.target.closest?.("g[data-act]")) { e.preventDefault(); press(e); return; }
   if (U.page !== "case" || U.st !== "watch" || e.ctrlKey || e.metaKey || e.altKey || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;

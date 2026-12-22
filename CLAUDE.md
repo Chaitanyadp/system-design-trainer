@@ -41,7 +41,7 @@ They catch missing lines, overlaps, cut-off text and dead buttons. They can't te
 - `frames`: a box around several parts. Edges can point at a frame.
 - `parts`: `job` says why the part is there. `gone` says what happens without it, and `hurts` lists the parts that suffer.
 - `watch`: 8 to 10 steps that follow one concrete request. `on` are the parts that appear, `go` the messages, `m` one number that changes.
-- `decisions`: three options each, one `best`. A weak option needs `red`, the parts where it breaks. `fx` says what happens. `beats` is the spoken answer: because, I'd choose, it costs, I'd switch if.
+- `decisions`: two or three options each, one `best`. A weak option needs `red`, the parts where it breaks. `fx` says what happens. `beats` is the spoken answer: because, I'd choose, it costs, I'd switch if.
 - `breaks`: a failure, a question, three answers and one line to remember.
 - `pushes`: follow-up questions, each with a weak and a strong answer.
 - `real`: something a company published, with its link.

@@ -14,7 +14,7 @@ STAND_IN = """window.SAVED={};window.SPOKE=[];window.claude={hot:null,use:async 
  if(n=='sample'){const s=async(i,o)=>{window.ASKED=i;const t='How would you stop <b>duplicates</b>?';o.onText&&o.onText({text:t});return{text:t}};s.json=async()=>({marks:[4,3,2,3,4],good:'You asked about deadlines.',fix:'You never named a cost.'});return s}
  if(n=='user')return{id:async()=>'u1'};
  if(n=='db')return{collection:p=>({get:async()=>({metadata:{fromCache:false},docs:Object.keys(SAVED).map(id=>({id,exists:true,data:()=>SAVED[id]}))}),doc:id=>({set:async v=>{SAVED[id]=v;SAVED_AT=p}})})};
- if(n=='tts')return{speak:async t=>{SPOKE.push(t)},stop:async()=>{},pause:async()=>{},resume:async()=>{},setRate:()=>{}};
+ if(n=='tts')return{speak:async t=>{SPOKE.push(t);if(window.CUT)throw{code:'stopped',reason:CUT}},onState:f=>{window.TALK=f},stop:async()=>{},pause:async()=>{},resume:async()=>{},setRate:()=>{}};
  if(n=='dictation'){let P,F,S;return{onPartial:f=>P=f,onFinal:f=>F=f,onState:f=>S=f,start:async()=>{P({text:'use a'});F({text:'use a queue'})},stop:async()=>S({state:'idle'})}}
  return null}}"""
 
@@ -101,7 +101,11 @@ with sync_playwright() as p:
             pg.click("text=Show what happens"); pg.click("text=Next failure" if k < C["breaks"] - 1 else "text=Try a mock interview"); pg.wait_for_timeout(60)
         # Mock
         pg.wait_for_selector("text=Start the interview")
-        for _ in range(C["pushes"]): pg.locator("text=Compare answers").first.click()
+        for k in range(C["pushes"]):
+            d = pg.locator("details.item").nth(k)
+            if d.get_attribute("open") is None: d.locator("summary").click()
+            d.locator("text=Compare answers").click()
+            if not pg.locator("details.item").nth(k).locator(".pair").is_visible(): fail(f"{c}: follow-up {k+1} shows no answer")
         pg.click("text=Start the interview"); pg.wait_for_selector("#t-mock"); pg.fill("#t-mock", "I would use a queue"); pg.click("button:text-is('Answer')"); pg.wait_for_selector(".msg.me")
         pg.click("text=Finish and score"); pg.wait_for_selector(".score")
         # Recall
@@ -121,6 +125,9 @@ with sync_playwright() as p:
     # Read aloud speaks the text of each step
     go(pg, f"{ids[0]}-watch"); pg.click("#voice"); pg.wait_for_timeout(300)
     if not pg.evaluate("SPOKE.length"): fail("read aloud: nothing was spoken")
+    # A reading cut short by the browser must stop the walkthrough, not race through it
+    pg.evaluate("window.CUT='hidden'"); n = pg.evaluate("SPOKE.length"); pg.wait_for_function("()=>document.querySelector('#play').textContent.startsWith('Play')", timeout=20000); pg.wait_for_timeout(900)
+    if pg.evaluate("SPOKE.length") > n + 1: fail("read aloud: it carried on after being cut off")
     # Layout at three widths in both themes, without Claude, and with reduced motion on the phone
     for w, h, theme in [(390, 844, "light"), (390, 844, "dark"), (820, 1100, "dark"), (1280, 900, "light"), (1920, 1080, "dark")]:
         q = page(w, h, theme, f"{w}px {theme}", False, reduced_motion="reduce" if w == 390 else "no-preference"); q.goto(URL, wait_until="domcontentloaded"); q.wait_for_selector(".st.ready")
@@ -130,7 +137,7 @@ with sync_playwright() as p:
             if wide > 0: fail(f"{w}px {theme} {h2}: {wide}px too wide")
             clip = q.evaluate("""()=>[...document.querySelectorAll('main button,main a,main p,main h1,main h2,main h3,header a')].filter(e=>e.offsetParent&&e.scrollWidth>e.clientWidth+1&&getComputedStyle(e).display!='inline').map(e=>e.textContent.slice(0,40))""")
             if clip: fail(f"{w}px {theme} {h2}: text is cut off: {clip}")
-            small = q.evaluate("""()=>[...document.querySelectorAll('button,a.btn,nav a')].filter(e=>e.offsetParent&&e.getBoundingClientRect().height<40).map(e=>e.textContent.slice(0,30))""")
+            small = q.evaluate("""()=>[...document.querySelectorAll('button,a.btn,nav a,summary')].filter(e=>e.offsetParent&&e.getBoundingClientRect().height<40).map(e=>e.textContent.slice(0,30))""")
             if small: fail(f"{w}px {theme} {h2}: hard to press: {small[:3]}")
         q.context.close()
     b.close()
