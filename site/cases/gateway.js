@@ -86,14 +86,14 @@ CASE({
       gone: "Calls where somebody waits go to provider B. The night jobs have to wait.", hurts: ["night"] },
     rules: { job: "Who may do what, and what's behind each name: model, version, substitute, longest wait, countries, and whether somebody is waiting.",
       gone: "No call notices. The gateway goes on with its own copy. Only changes have to wait.", hurts: ["gate"] },
-    count: { job: "Counts the tokens of this minute and the money of this day, for each app and each provider. All copies of the gateway share it.",
+    count: { job: "Counts the tokens in use and the money of this day, for each app and each provider. Room comes back bit by bit, so nobody can grab a whole minute at its start. All copies of the gateway share it.",
       gone: "Each copy of the gateway counts for itself, and gives out a sixth of every limit.", hurts: ["gate"] },
     b: { job: "Another company with the same model, also on servers in Europe. Allows 4 million tokens a minute. 5 of 100 conversations always go here, so we know that it works.",
       gone: "Those 5 of 100 go to A. But if A fails now, there's no way out.", hurts: ["gate"] },
     log: { job: "Takes a short record after each answer: who, which name, which model, how many tokens. The text isn't in it.",
       gone: "The gateways keep the records on their disks until it's back. No answer waits.", hurts: ["usage"] },
     usage: { job: "Adds up the records by team and by name. Every night, the sum is compared with the provider's bill.",
-      gone: "The reports are late, and the budgets aren't corrected that night. All calls go on.", hurts: ["count"] }
+      gone: "The records wait in the queue, and the reports are late. All calls go on.", hurts: ["log"] }
   },
 
   /* ---------- Watch ---------- */
@@ -150,10 +150,10 @@ CASE({
           fx: "There's nothing in between that can fail, and for two or three teams I'd do it. But the limit of 8 million tokens is for the whole company, and no app sees what the others use. And on the day A fails, 120 apps each have to find their own way out." },
         { t: "A library that every app builds in", red: ["app", "a"],
           go: ["app>a:through the library", "night>a:through an old one", "a!x:too many, slow down"],
-          fx: "A good option: nothing extra in the way, and each app gets repeats and records for free. But the apps are written in four languages, and a new rule only works when all 120 have been released again. And to share one limit, they'd still need a place where all of them count." },
+          fx: "A good option: nothing extra in the way, and the library could even fetch new rules by itself. But the apps are written in four languages, so that's four libraries, and a fix in them needs new releases of 120 apps. Each app would also need the provider's key. And to share one limit, they'd still need a place where all of them count." },
         { t: "One service in the middle, and all calls go through it", best: true,
           go: ["app>gate:I'm support, and a question", "gate>a:our key, and the question", "a>gate:the answer", "gate>app:the answer"],
-          fx: "An app shows who it is with a token of its own. Only the gateway has the provider's key. And because every call goes through one door, it can count, divide and switch for all of them. The other side of it: this door must never be closed." }
+          fx: "An app shows who it is with a pass of its own. Only the gateway has the provider's key. And because every call goes through one door, it can count, divide and switch for all of them. The other side of it: this door must never be closed." }
       ],
       beats: [
         "The limit, the bill and the contracts belong to the whole company, and no single app can see them.",
@@ -218,7 +218,7 @@ CASE({
       beats: [
         "What has a limit is tokens, and how many there are, I only know at the end.",
         "So before a call starts, I'd set aside the question plus the longest allowed answer, in one step, in Redis. When the answer is finished, the rest goes back.",
-        "An app that allows very long answers blocks room that it doesn't need. And if a gateway dies, nobody gives back. For the limit per minute, that's over after a minute. The daily budget is corrected at night.",
+        "An app that allows very long answers blocks room that it doesn't need. And if a gateway dies, nobody gives back. For the limit per minute, that's over after a minute. The day's budget looks a bit fuller than it is until tomorrow, and that's the safe side.",
         "If all calls had about the same size, I'd simply count calls."
       ] },
 
@@ -233,11 +233,11 @@ CASE({
           fx: "No team can hurt another one, and that's worth a lot. But 8 million for 40 teams are 200,000 each, and support needs 380,000 in a busy minute. At the same time, most of the other shares aren't used. You could cut them to size, but after a month they're wrong again." },
         { t: "Calls where somebody waits go first. The others get what's left", best: true,
           go: ["night>gate:5 million tokens a minute", "gate>count:over 80% in use?", "count>gate:yes", "gate>night:wait 23 seconds", "app>gate:support-chat: parcel 8813?", "gate>a:right away"],
-          fx: "The rules say for each name whether somebody is waiting. Those calls always go. The others only start while less than 80 percent of the limit is in use. If not, they're told when to come back, each at a different moment. So there's room for customers, and the jobs get most of what's left." }
+          fx: "The rules say for each name whether somebody is waiting. Those calls go right away, unless the app is far above anything normal. The others only start while less than 80 percent of the limit is in use. If not, they're told when to come back, each at a different moment. So there's room for customers, and the jobs get most of what's left." }
       ],
       beats: [
         "The limit belongs to all, but behind some calls there's a customer, and behind others there's a list that can wait.",
-        "So there are two kinds. Calls where somebody waits always go. The others only start while less than 80 percent of the limit is in use. If not, they hear how long to wait.",
+        "So there are two kinds. Calls where somebody waits always go. The others only start while less than 80 percent of the limit is in use. Room comes back bit by bit, and not all at once every minute, or the jobs would grab it first.",
         "On a bad day, a job gets done hours later. And every team will say that its calls are urgent, so that's decided in the rules, and not by the app.",
         "If a job can wait until tomorrow, I'd use the provider's batch offer. It's usually cheaper, and often has a limit of its own."
       ] },
@@ -253,11 +253,11 @@ CASE({
           fx: "The best protection, and always a little faster. For a few calls that really matter, I'd do it. But for all of them, we'd pay $690,000 a month instead of $345,000. And B couldn't even take them: it allows 4 million tokens a minute, and we need 6.4." },
         { t: "Ask the same model at B when the first word is late. Then leave A alone", best: true,
           go: ["app>gate:support-chat: parcel 8814?", "gate>a:parcel 8814?", "a!x:nothing for 3 seconds", "gate>b:parcel 8814?", "b>gate:first word", "gate>app:first word"],
-          fx: "Normally, 99 of 100 first words come within two seconds. So after three, the gateway asks B and drops the call to A. When half of the calls are late, it goes straight to B, and A only gets a small test question every ten seconds. When A is back, the calls return in steps." }
+          fx: "For support, 99 of 100 first words come within two seconds, so its rule says: wait three. Models that think first get longer. Then the gateway asks B and drops the call to A. When half of the last 20 calls were late, it goes straight to B, and A only gets a small test question every ten seconds. When A is back, the calls return in steps." }
       ],
       beats: [
         "A slow provider is worse than a dead one, because every call waits and nobody sees an error.",
-        "So I look at the first word. If it isn't there after three seconds, the same question goes to the same model at B. If half of them are late, customers go to B directly, and the jobs wait.",
+        "So I look at the first word. For support, if it isn't there after three seconds, the same question goes to the same model at B. If half of them are late, customers go to B directly, and the jobs wait.",
         "B allows only half as much. And a way out that's never used doesn't work when you need it, so 5 of 100 conversations always go there.",
         "If only A had this model, the substitute would be another one, and each team would have to test its prompts with it first."
       ] },
@@ -288,7 +288,7 @@ CASE({
     { id: "urgent", t: "A fails, and suddenly every job is urgent", red: ["b", "gate"],
       go: ["night>gate:urgent: 2.6 million", "app>gate:urgent: 3.8 million", "gate>b:6.4 million", "b!x:only 4 million", "app!x:no answer"],
       ask: "B allows 4 million tokens a minute. The apps with customers need 3.8 million, so it should just work. But 6.4 million arrive at B, because many teams have marked their jobs as 'somebody is waiting'. What do you do?",
-      a: ["Right now, I'd look at the records. A name that has made thousands of calls an hour all night isn't a customer. I'd change those names in the rules, and five seconds later they wait. No team has to release anything.",
+      a: ["Right now, I'd look at the records. Customers sleep, so a name that sends as much at three in the morning as at noon is a job. I'd change those names in the rules, and five seconds later they wait. No team has to release anything.",
           "After that, the mark shouldn't be free. It's only set when the gateway's team says yes, and those calls count one and a half times in the team's budget. Then nobody marks a night job just in case.",
           "And I'd practise. Once a month, on a quiet morning, we act for ten minutes as if A were gone. Then I find the wrong marks on a day when nothing depends on it."],
       line: "A way out that nobody has tried is only a hope." },
@@ -296,7 +296,7 @@ CASE({
       go: ["night>gate:the same texts again", "gate>count:is there room?", "count>gate:yes", "gate>a:the same texts again", "a!:$300 an hour"],
       ask: "On Friday at 22:00, a new version of the job that sorts product texts starts. It has a mistake, and never gets to the end. On Monday at nine it has cost $17,700. A normal night costs $1,150. The limit per minute was never broken. What was missing?",
       a: ["A second limit. One million tokens a minute protects the others, and it did. But at $5 for a million, that's $300 an hour, for as long as it runs. The money needs a limit of its own.",
-          "So each name has a budget for a day. For this job, $2,500 is twice a normal night, with a bit to spare. After about eight hours it's used up, the job stops, and its team gets a message. It only goes on when somebody says so.",
+          "So each name has a budget for a day. For night jobs, the day runs from noon to noon, so a night isn't cut in two. For this job, $2,500 is twice a normal night, with a bit to spare. After about eight hours it's used up, the job stops, and its team gets a message. It only goes on when somebody says so.",
           "Where customers wait, I wouldn't stop at the budget. There, a person gets a message and decides, because a support chat without answers costs more than the tokens. And both kinds have an earlier alarm: twice as much as usual at this hour."],
       line: "A limit per minute protects the others. Only a budget protects the money." },
     { id: "rule", t: "One typo in a rule, and support is gone five seconds later", red: ["rules", "gate"],
@@ -304,7 +304,7 @@ CASE({
       ask: "Every new rule is with all six copies after five seconds. That's what we wanted. How do you make sure that a mistake isn't just as fast?",
       a: ["First, nobody saves a rule that has never worked. When Hana presses 'save', the gateway sends one real question with the new rule. 'modle M' fails right there, and is never saved.",
           "But a rule can work and still be bad, for example much too slow. So a change first goes to one of the six copies for two minutes. If that copy has more errors or later first words for this name than the others, the old rule comes back by itself.",
-          "In an emergency, there's no time for that. So 'leave provider A' is a switch of its own. It's prepared and tried out, and works everywhere at once. And every rule has a number, so 'back to 411' is one click."],
+          "In an emergency, there's no time for that. So 'leave provider A' is a switch of its own. It's prepared and tried out, skips the two minutes, and is with every copy within five seconds. And every rule has a number, so 'back to 411' is one click."],
       line: "What reaches everyone in five seconds can break everyone in five seconds." },
     { id: "cut", t: "The answer stops in the middle of a sentence", red: ["a", "app"],
       go: ["a>gate:Your parcel was", "gate>app:Your parcel was", "a!x:the connection is gone", "gate>app:interrupted"],
@@ -319,7 +319,7 @@ CASE({
   pushes: [
     { id: "counters", q: "The counters are down. Do you stop all calls, or let all of them through?",
       weak: "Stop them. Otherwise nobody keeps to the limits.",
-      strong: "Neither. If I stop, one small store takes down 120 apps, and we only have four minutes a month. If I let everything through, the night jobs take all the room. So each of the six copies counts for itself, and gives out a sixth of every limit. That isn't exact, because one copy may have more to do than the others. So some calls are refused too early, and that should only happen to jobs. Calls where a customer waits go through until the provider itself says stop. The records still arrive, so the budgets can be corrected at night. And somebody gets a message at once." },
+      strong: "Neither. If I stop, one small store takes down 120 apps, and we only have four minutes a month. If I let everything through, the night jobs take all the room. So each of the six copies counts for itself, and gives out a sixth of every limit. That isn't exact, because one copy may have more to do than the others. So some calls are refused too early, and that should only happen to jobs. Calls where a customer waits go through until the provider itself says stop. The records still arrive, so I can correct the budgets when the counters are back. And somebody gets a message." },
     { id: "latency", q: "How much time does your gateway add, and how would you prove it?",
       weak: "Almost nothing, because it's written in a fast language.",
       strong: "About five milliseconds: a look into its own memory, a trip to the counter, and a connection to the provider that's already open. The first word takes 600, so the programming language hardly matters. I'd measure two things for each call: the time between the app's question and ours, and the time between a piece coming in and going out. And I'd look at the slowest 1 of 100, not at the average, because one short pause of the program holds up hundreds of open answers at once. What would really hurt is a gateway that collects the whole answer first. That's not five milliseconds, but six seconds." },
@@ -343,6 +343,6 @@ CASE({
       strong: "The door, the rules and the records stay. Three things change. A question to a model can be asked twice, but an order shouldn't be cancelled twice. So the gateway only repeats a tool call if the tool says that's safe, or if it knows the call by its number. Then, it isn't enough to know the app. The tool has to know which customer this is about, and check that itself. And each app only sees the tools it needs, because a model picks the wrong one more easily among 200. I'd also treat what a tool sends back as text from outside, and never as an order." },
     { id: "simple", q: "You have two weeks and two engineers. What do you ship?",
       weak: "The same design with one provider. The rest comes later.",
-      strong: "FastAPI that passes on the answers piece by piece, and has the only key. Each app gets a token of its own. The names are in a file in Git, because five apps change little. Redis sets aside tokens, with a limit per minute and a budget per day for each app. After each answer, a Celery job writes one row into Postgres: who, which model, how many tokens. Two copies behind a load balancer. B is in the file as a substitute, and once a week I'd switch over by hand, as a test. The two kinds of calls come later, because five apps don't reach the limit." }
+      strong: "I'd start with five apps. FastAPI passes on the answers piece by piece, and has the only key. Each app gets a pass of its own. The names are in a file in Git, because little changes. Redis sets aside tokens, with a limit per minute and a budget per day for each app. After each answer, a Celery job writes one row into Postgres: who, which model, how many tokens. Two copies behind a load balancer. B is in the file as a substitute, and once a week I'd switch over by hand, as a test. The two kinds of calls come later: five apps don't reach the limit." }
   ]
 });
