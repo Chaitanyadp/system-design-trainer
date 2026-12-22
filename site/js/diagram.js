@@ -41,6 +41,7 @@ function route(C, e, vis) {
   if (kind === "v") return [[a.cx, ay], [b.cx, by]];
   if (kind === "hv") return [[ax, a.cy], [b.cx, a.cy], [b.cx, by]];
   if (kind === "vh") return [[a.cx, ay], [a.cx, b.cy], [bx, b.cy]];
+  if (kind === "under") return [[a.cx, a.b], [a.cx, e.my], [b.cx, e.my], [b.cx, b.b]];
   if (kind === "over") return [[a.cx, a.t], [a.cx, e.my], [b.cx, e.my], [b.cx, b.t]];
   if (kind === "vhv") { const my = e.my ?? (ay + by) / 2; return [[a.cx, ay], [a.cx, my], [b.cx, my], [b.cx, by]]; }
   const mx = e.mx ?? (ax + bx) / 2;
@@ -69,6 +70,8 @@ function shape(n) {
   return rect(10);
 }
 const steps = C => C.decisions.length;
+// Parts on show after scene i of the walkthrough. A scene can add parts (on) and take some away (off).
+const shown = (C, i) => { const v = new Set(); for (const w of C.watch.slice(0, i + 1)) { w.on.forEach(x => v.add(x)); (w.off || []).forEach(x => v.delete(x)); } return v; };
 const visible = (C, step) => new Set(C.nodes.filter(n => n.from <= step && step <= (n.to ?? Infinity)).map(n => n.id));
 
 /* o: step, vis, fresh, touch, bad, gone, cut, blind (hide names), open (ids shown while blind), pick (ids can be pressed), sel, ghosts, fit (ids that set the height) */
@@ -101,7 +104,7 @@ function draw(C, o) {
   }
   // Height follows the parts and lines that are (or will be) shown, so nothing jumps
   const fit = o.fit || vis, B = [...fit].map(i => box(C, i)), Y = [];
-  for (const e of C.E) if (e.r === "over" && fit.has(e.a) && fit.has(e.b)) Y.push(e.my - 30);
+  for (const e of C.E) if (/over|under/.test(e.r) && fit.has(e.a) && fit.has(e.b)) Y.push(e.r === "over" ? e.my - 30 : e.my + 26);
   for (const f of C.frames || []) if (f.over.some(i => fit.has(i))) { const b = box(C, f.id, fit); Y.push(b.t - ((C.notes || []).some(n => n.n === f.id) ? 28 : 4), b.b + 4); }
   const notesLow = (C.notes || []).filter(n => !C.N[n.n].frame && fit.has(n.n)).map(n => box(C, n.n).b + 30);
   const y0 = Math.min(...B.map(b => b.t - 44), ...Y), y1 = Math.max(...B.map(b => b.b + 14), ...Y, ...notesLow);
@@ -181,5 +184,5 @@ class Stage {
     g.remove(); if (ok) this.glow(h.b); return ok;
   }
 }
-window.Diagram = { Stage, draw, prepare, visible, steps, box, route, line, G, edgeOn(C, e, step, vis) { CC = C; return edgeOn(e, step, vis); }, parse: Stage.prototype.parse, esc, still };
+window.Diagram = { Stage, draw, prepare, visible, shown, steps, box, route, line, G, edgeOn(C, e, step, vis) { CC = C; return edgeOn(e, step, vis); }, parse: Stage.prototype.parse, esc, still };
 }

@@ -109,7 +109,7 @@ const V = {
       ${U.err ? `<p class="bad">${esc(U.err)}</p>` : ""}${m.done ? marks(m.done) : `${answerBox("mock", "Your answer", "Talk through it as you would in the room")}<div class="row"><button class="go" data-act="send"${U.busy.mock ? " disabled" : ""}>Answer</button>${micBtn("mock")}<button id="hush" data-act="hush"${U.talking ? "" : " hidden"}>Stop reading aloud</button></div>`}`;
     return `<section class="band"><div class="in stackv narrow">${top}${!m && last ? `<h3>Your last score, ${new Date(last.at).toLocaleDateString()}</h3>${marks(last)}` : ""}</div></section>
     ${m && !m.done ? "" : `<section class="band tint"><div class="in"><h2>Questions they'll push on</h2><p class="mute">Answer out loud in under a minute, then compare.</p><div class="items">${C.pushes.map((p, i) => { const id = "p-" + p.id, open = S.shown[id];
-      return `<details class="item" data-push="${id}"${U.open[id] ?? i === 0 ? " open" : ""}><summary><span>${p.q}</span>${open ? "<small>Answered</small>" : ""}</summary><div class="stackv">${open ? `${S.text[id] ? `<p><b>You said:</b> ${esc(S.text[id])}</p>` : ""}<div class="pair"><p class="mute"><b>Weak.</b> “${p.weak}”</p><p><b>Strong.</b> “${p.strong}”</p></div>`
+      return `<details class="item" data-push="${id}"${U.open[id] ?? i === 0 ? " open" : ""}><summary><span>${p.q}</span>${open ? "<small>Answered</small>" : ""}</summary><div class="stackv">${open ? `${S.text[id] ? `<p><b>You said:</b> ${esc(S.text[id])}</p>` : ""}<div class="pair"><p class="mute"><b>Weak.</b> “${p.weak}”</p><p><b>Strong.</b> “${p.strong}”</p></div>${real(p.real)}`
         : `${answerBox(id, "Your answer", "The main points are enough")}<div class="row"><button class="go" data-act="show" data-v="${id}">Compare answers</button>${micBtn(id)}</div>`}</div></details>`; }).join("")}</div></div></section>`}`;
   },
   recall() {
@@ -160,7 +160,7 @@ const steps = () => C.decisions.length;
 function paintWatch() {
   const w = C.watch[U.scene], end = Diagram.visible(C, steps());
   if (U.gone) return stage.show({ gone: [U.part], bad: C.parts[U.part].hurts, pick: end, sel: U.part });
-  const vis = new Set(C.watch.slice(0, U.scene + 1).flatMap(s => s.on));
+  const vis = Diagram.shown(C, U.scene);
   stage.show({ step: w.step ?? steps(), vis, fresh: U.part ? null : w.on, touch: w.hot, cut: w.cut, pick: vis, sel: U.part, ghosts: true, fit: end });
 }
 function paintDecide(run) {
@@ -295,9 +295,9 @@ const ACT = {
   voice() { U.voice = !U.voice; const b = $("#voice"); b.setAttribute("aria-pressed", U.voice); b.textContent = U.voice ? "Reading aloud" : "Read aloud"; if (!U.voice) hush(); else runFrom(true); },
   part(v) { if (U.playing || U.paused) halt(); else stage.stop(); U.part = v; U.gone = false; paintWatch(); side(); controls(); },
   gone() { U.gone = !U.gone; paintWatch(); side(); }, unpart() { U.part = null; U.gone = false; paintWatch(); side(); controls(); },
-  k(v) { U.k = +v; paintDecide(false); side(); if (innerWidth < 1160) toStage(); else scrollTo(0, 0); },
-  pick(v) { S.picks[C.decisions[U.k].id] = +v; Store.save(C.id); side(); paintDecide(true); if (innerWidth < 1160) toStage(); },
-  b(v) { U.b = +v; side(); paintBreak(true); if (innerWidth < 1160) toStage(); }, replay() { stage.run(goNow); },
+  k(v) { U.k = +v; paintDecide(false); side(); if (innerWidth < 1240) toStage(); else scrollTo(0, 0); },
+  pick(v) { S.picks[C.decisions[U.k].id] = +v; Store.save(C.id); side(); paintDecide(true); if (innerWidth < 1240) toStage(); },
+  b(v) { U.b = +v; side(); paintBreak(true); if (innerWidth < 1240) toStage(); }, replay() { stage.run(goNow); },
   show(v) { S.shown[v] = true; Store.save(C.id); if (U.st === "decide") { const weak = !C.decisions[U.k].opts[S.picks[v]].best; side(); if (weak) paintDecide(true); } else if (U.st === "break") side(); else render(); chrome(); },
   asked() { S.asked = true; Store.save(C.id); render(); }, reask() { S.asked = false; S.ask = []; Store.save(C.id); render(); },
   check, hush, mic: speakTo, stop(v) { U.ctl[v]?.abort(); },

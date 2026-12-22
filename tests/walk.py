@@ -22,7 +22,7 @@ STAND_IN = """window.SAVED={};window.SPOKE=[];window.claude={hot:null,use:async 
 MESSAGES = """async id => { const C = CASES[id], el = document.createElement('div'); el.style.cssText = 'position:fixed;left:0;top:0;width:1100px'; el.className = 'stage'; document.body.append(el);
  const st = new Diagram.Stage(el, C), out = [], n = C.decisions.length; st.clock.speed = 40;
  const put = st.put.bind(st); st.put = (g, x, y) => { put(g, x, y); const v = st.svg.viewBox.baseVal, m = /translate\\(([-\\d.]+) ([-\\d.]+)/.exec(g.getAttribute('transform')); const [a, b] = [+m[1], +m[2]]; if (a - g._w / 2 < v.x || a + g._w / 2 > v.x + v.width || b - 16 < v.y || b + 16 > v.y + v.height) out.push('label leaves the picture: ' + g.textContent); };
- const vis = new Set(); for (const w of C.watch) { w.on.forEach(i => vis.add(i)); st.show({ step: w.step ?? n, vis, fit: Diagram.visible(C, n) }); await st.run(w.go); }
+ for (const [i, w] of C.watch.entries()) { st.show({ step: w.step ?? n, vis: Diagram.shown(C, i), fit: Diagram.visible(C, n) }); await st.run(w.go); }
  for (let k = 0; k < n; k++) for (const o of C.decisions[k].opts) { st.show({ step: k + (o.best ? 1 : 0), fit: new Set([...Diagram.visible(C, k), ...Diagram.visible(C, k + 1)]) }); await st.run(o.go); }
  for (const b of C.breaks) { st.show({ cut: b.cut }); await st.run(b.go); }
  if (st.fly.childElementCount) out.push('labels left behind'); el.remove(); return [...new Set(out)]; }"""

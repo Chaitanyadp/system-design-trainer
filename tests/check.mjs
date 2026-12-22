@@ -33,11 +33,14 @@ for (const C of Object.values(CASES)) {
     if (words(d.beats.join(" ")) > 125) fail(C, `${where}: the spoken answer has ${words(d.beats.join(" "))} words`);
     if (d.real && !/^https:\/\//.test(d.real.u)) fail(C, `${where}: source link`);
   });
-  const vis = new Set(); C.watch.forEach((w, i) => { const where = `scene ${i + 1}`; known(w.on, where); w.on.forEach(x => vis.add(x)); hops(w.go, w.step ?? n, vis, where); known(w.hot, where); if (words(w.say) > 48) fail(C, `${where}: ${words(w.say)} words`); if (w.m?.length !== 2) fail(C, `${where}: meter`); });
-  for (const x of Diagram.visible(C, n)) if (!vis.has(x)) fail(C, `the walkthrough never shows "${x}"`);
+  const ever = new Set(); C.watch.forEach((w, i) => { const where = `scene ${i + 1}`, vis = Diagram.shown(C, i); known(w.on, where); known(w.off, where); w.on.forEach(x => ever.add(x)); hops(w.go, w.step ?? n, vis, where); known(w.hot, where); if (words(w.say) > 48) fail(C, `${where}: ${words(w.say)} words`); if (w.m?.length !== 2) fail(C, `${where}: meter`); });
+  for (const x of Diagram.visible(C, n)) if (!ever.has(x)) fail(C, `the walkthrough never shows "${x}"`);
   C.breaks.forEach(b => { known(b.red, b.id); hops(b.go, n, Diagram.visible(C, n), `break ${b.id}`); });
   for (const x of Diagram.visible(C, n)) if (!C.parts[x]) fail(C, `no description for part "${x}"`);
   for (const [k, p] of Object.entries(C.parts)) { if (!real.has(k)) fail(C, `describes unknown part "${k}"`); known(p.hurts, `part ${k}`); if (p.gone && !p.hurts) fail(C, `part ${k}: gone without hurts`); }
+  C.pushes.forEach(p => { if (p.real && !/^https:\/\//.test(p.real.u)) fail(C, `follow-up ${p.id}: source link`); if (words(p.strong) > 110) fail(C, `follow-up ${p.id}: ${words(p.strong)} words`); });
+  // Overlaps while the walkthrough plays, when parts have moved in and out
+  C.watch.forEach((w, i) => { const B = [...Diagram.shown(C, i)].map(id => [id, Diagram.box(C, id)]); B.forEach(([a, x], m) => B.slice(m + 1).forEach(([b, y]) => { if (x.l < y.r + 4 && y.l < x.r + 4 && x.t < y.b + 4 && y.t < x.b + 4) fail(C, `scene ${i + 1}: "${a}" and "${b}" overlap`); })); });
   // Layout at every step
   for (let s = 0; s <= n; s++) {
     const v = Diagram.visible(C, s), B = [...v].map(i => [i, Diagram.box(C, i)]);
