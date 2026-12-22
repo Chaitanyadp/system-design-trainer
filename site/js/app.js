@@ -108,9 +108,9 @@ const V = {
       <div class="chat">${U.chat.slice(1).map(c => `<div class="msg ${c.role === "user" ? "me" : ""}">${c.role === "user" ? "" : "<b>Interviewer</b>\n"}${esc(c.content)}</div>`).join("")}<div class="msg mute" id="live" aria-live="polite"${U.busy.mock ? "" : " hidden"}>${U.busy.mock ? "Thinking" : ""}</div></div>
       ${U.err ? `<p class="bad">${esc(U.err)}</p>` : ""}${m.done ? marks(m.done) : `${answerBox("mock", "Your answer", "Talk through it as you would in the room")}<div class="row"><button class="go" data-act="send"${U.busy.mock ? " disabled" : ""}>Answer</button>${micBtn("mock")}<button id="hush" data-act="hush"${U.talking ? "" : " hidden"}>Stop reading aloud</button></div>`}`;
     return `<section class="band"><div class="in stackv narrow">${top}${!m && last ? `<h3>Your last score, ${new Date(last.at).toLocaleDateString()}</h3>${marks(last)}` : ""}</div></section>
-    ${m && !m.done ? "" : `<section class="band tint"><div class="in"><h2>Questions they'll push on</h2><p class="mute">Answer in two or three sentences, then compare.</p><div class="items">${C.pushes.map((p, i) => { const id = "p-" + p.id, open = S.shown[id];
+    ${m && !m.done ? "" : `<section class="band tint"><div class="in"><h2>Questions they'll push on</h2><p class="mute">Answer out loud in under a minute, then compare.</p><div class="items">${C.pushes.map((p, i) => { const id = "p-" + p.id, open = S.shown[id];
       return `<details class="item" data-push="${id}"${U.open[id] ?? i === 0 ? " open" : ""}><summary><span>${p.q}</span>${open ? "<small>Answered</small>" : ""}</summary><div class="stackv">${open ? `${S.text[id] ? `<p><b>You said:</b> ${esc(S.text[id])}</p>` : ""}<div class="pair"><p class="mute"><b>Weak.</b> “${p.weak}”</p><p><b>Strong.</b> “${p.strong}”</p></div>`
-        : `${answerBox(id, "Your answer", "Two or three sentences")}<div class="row"><button class="go" data-act="show" data-v="${id}">Compare answers</button>${micBtn(id)}</div>`}</div></details>`; }).join("")}</div></div></section>`}`;
+        : `${answerBox(id, "Your answer", "The main points are enough")}<div class="row"><button class="go" data-act="show" data-v="${id}">Compare answers</button>${micBtn(id)}</div>`}</div></details>`; }).join("")}</div></div></section>`}`;
   },
   recall() {
     const all = cardsOf(C).map(c => ({ ...c, r: S.cards[c.id] })), due = all.filter(c => dueAt(c.r)), cur = pick(all), now = Date.now(); U.cur = cur;
@@ -142,7 +142,7 @@ const SIDE = {
     ${done ? `<p aria-live="polite">${o.best ? "<b>This holds up.</b>" : `<b class="bad">This breaks.</b>`} ${o.fx}</p>${!o.best && open ? `<p><b>The stronger choice:</b> ${d.opts[best].t}. ${d.opts[best].fx}</p>` : ""}
     ${answerBox(d.id, open ? "Your answer" : "Now defend the stronger choice, as if I had just asked you", "Because… I'd choose… It costs… I'd switch if…")}
     <div class="row">${open ? "" : `<button class="go" data-act="show" data-v="${d.id}">Show a strong answer</button>`}${micBtn(d.id)}${askBtn(d.id)}</div>${fbBox(d.id)}
-    ${open ? `<h3>A strong answer, in 30 seconds</h3>${beats(d.beats)}${real(d.real)}<div class="row">${U.k < n - 1 ? `<button class="go" data-act="k" data-v="${U.k + 1}">Next decision</button>` : link("break", "Now break it")}</div>` : ""}`
+    ${open ? `<h3>A strong answer, in under a minute</h3>${beats(d.beats)}${real(d.real)}<div class="row">${U.k < n - 1 ? `<button class="go" data-act="k" data-v="${U.k + 1}">Next decision</button>` : link("break", "Now break it")}</div>` : ""}`
       : `<p class="mute">Choose the one you'd defend in the room. Picking a weak one is useful: you'll see how it fails.</p>`}`;
   },
   break() {

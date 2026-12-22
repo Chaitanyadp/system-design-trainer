@@ -224,7 +224,7 @@ CASE({
       ],
       real: { t: "Slack treats typing indicators exactly that way. They travel over the open connection and are never saved to the database.", u: "https://slack.engineering/real-time-messaging/" } },
 
-    { id: "order", short: "Agree on the order", touch: ["chat"],
+    { id: "order", short: "Agree on the order", touch: ["chat", "db"],
       ask: "Asha and Ben both send at the same moment. How do all phones end up showing the same order?",
       opts: [
         { t: "Sort by the time on each phone", red: ["asha", "ben"],
