@@ -17,6 +17,31 @@
 | 7, next | Top-K with the game leaderboard, YouTube recommendations, monitoring system, batch inference, token billing |
 | 8 | The other 8 cases, the twists, and the playground |
 
+**Before batch 7:** the 29 older cases move to the clearer form of Google Docs.
+
+## Moving a case to the clearer form
+
+The design is finished and reviewed. Only the words, the labels and the look of the diagram change.
+
+1. Read `CLAUDE.md` ("The long form" and "Writing"), `site/cases/docs.js` and the case. Nothing else is needed: no web research, no other cases.
+2. Keep every number, decision, option, failure and source. Leave `real` lines as they are. If something looks wrong, report it and don't change it.
+3. Rewrite all of it: `questions`, `size` (texts only), `parts`, `watch`, `decisions`, `breaks`, `pushes`, and add `faq`. The best option of a decision and the step in `watch` that shows it use the same messages, so keep them in one constant.
+4. `plain: true`, `pitch: 132`, a description `s` for each part where there's room. Use `has`, `at` and `see` only in steps where it helps to see what each one has. Otherwise leave them out.
+5. If a box or a line gets in the way of a longer label, move the part. Never shorten a label until it's a riddle.
+6. Run both checks for this case, and look at one light and one dark picture.
+7. Commit and push after every case, and update the live site with the changed files.
+8. After each batch, one test reader who hasn't seen the cases retells the steps and lists what's unclear. Fix only real gaps.
+
+Order: distributed queue first, on its own. Then
+1. job scheduler, inference serving, key-value store, Enterprise RAG assistant, news feed
+2. agent evaluation, payments, Google Drive, distributed cache, web crawler
+3. search autocomplete, Uber, chat app, notification system, rate limiter
+4. ChatGPT-style chat, LLM gateway, voice agent, YouTube, URL shortener
+5. airline booking, document extraction, deep research agent, coding assistant, refunds agent
+6. long-term memory, safe agent platform, code sandbox, and a look at the 29 basics
+
+Done so far: Google Docs.
+
 ## The map
 
 | Line | Cases (twists in brackets) |

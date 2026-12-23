@@ -25,11 +25,17 @@ node tests/check.mjs
 python3 tests/walk.py          # or only some: python3 tests/walk.py rag chat basics
 ```
 
-They catch missing lines, overlaps, cut-off text and dead buttons. They can't tell whether a claim is true or a picture is clear, so look at it too.
+Then take a picture. An action is a selector to press or a number of milliseconds to wait:
+
+```
+python3 tests/shot.py queue-watch light 1440 '[data-act=scene][data-v="1"]' 9000   # writes /tmp/shot.png
+```
+
+The two checks catch missing lines, overlaps, cut-off text and dead buttons. They can't tell whether a claim is true or a picture is clear, so look at it too.
 
 ## Adding a case
 
-1. Copy the shape of `site/cases/rag.js`, the fullest example.
+1. Copy the shape of `site/cases/docs.js`, with `plain: true`. Cases without it still have the old, short texts: don't copy those.
 2. Set `ready: true` in `catalog.js`, and move `next` on.
 3. Follow the five steps in `PLAN.md`. The reviewer must not be the writer.
 
@@ -130,7 +136,7 @@ In `play`, x and y are always the centre. `s.node`, `s.line`, `s.dot`, `s.cell`,
 
 ### Messages
 
-`"a>b:text"` moves a label along the line between two parts, in either direction. `"a!:text"` shows a label over a part, and `"a!x:text"` shows it as a failure. A nested list plays together. Keep labels under 28 characters.
+`"a>b:text"` moves a label along the line between two parts, in either direction. `"a!:text"` shows a label over a part, and `"a!x:text"` shows it as a failure. A nested list plays together. With `plain: true`, a label can have 46 characters, otherwise 27.
 
 ## Writing
 
@@ -146,8 +152,19 @@ Write everything from scratch: words, diagrams and code. Don't copy other course
 
 ## Look
 
-Low glare on purpose: no pure black or white, muted colours, weight 600 at most. Nothing moves unless you press something. Shape shows what kind of part it is, so colour is never the only clue.
+Low glare on purpose: no pure black or white, muted colours, neutral greys with one accent, no gradients, weight 650 at most. Nothing moves unless you press something. Shape shows what kind of part it is, so colour is never the only clue.
 
 ## Putting it live
 
 The live site is a private Claude artifact called "System design: 43 cases". It has to be one, because the interviewer, speech and saved progress only work there. Publish the files in `site/` at the same paths, with the capabilities `db`, `user`, `sample`, `dictation` and `tts`. When you update it, send only the files that changed.
+
+## Commits
+
+The author and the committer are the owner of this repo, with the name and the noreply address of the earlier commits. In a fresh clone, set them first, for example:
+
+```
+git config user.name "$(git log -1 --format=%an)" && git config user.email "$(git log -1 --format=%ae)"
+git config commit.gpgsign false
+```
+
+No co-author lines, no "generated with" lines and no session links, in commits or pull requests.
