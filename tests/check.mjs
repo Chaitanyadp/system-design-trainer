@@ -18,10 +18,10 @@ for (const C of Object.values(CASES)) {
   const D = Diagram.prepare(C), n = C.decisions.length, ids = new Set(Object.keys(C.N)), real = new Set(C.nodes.map(x => x.id));
   const known = (list, where) => (list || []).forEach(i => { if (!ids.has(i)) fail(C, `${where}: unknown part "${i}"`); });
   // Every message needs a visible part or line
-  const hops = (go, step, vis, where) => (go || []).flat().forEach(s => {
+  const hops = (go, step, vis, where) => Diagram.msgs(go).forEach(s => {
     let h; try { h = Diagram.parse(s); } catch { return fail(C, `${where}: can't read "${s}"`); }
     const on = i => C.N[i] && (C.N[i].frame ? C.N[i].over.some(j => vis.has(j)) : vis.has(i));
-    if (h.text.length > 27) fail(C, `${where}: label too long (${h.text.length}): "${h.text}"`);
+    if (h.text.length > (C.plain ? 46 : 27)) fail(C, `${where}: label too long (${h.text.length}): "${h.text}"`);
     if (h.at) { if (!on(h.at)) fail(C, `${where}: "${h.at}" isn't visible at step ${step}`); return; }
     if (!C.E.some(e => Diagram.edgeOn(C, e, step, vis) && (e.a === h.a && e.b === h.b || e.a === h.b && e.b === h.a))) fail(C, `${where}: no line for "${s}" at step ${step}`);
   });
@@ -31,15 +31,15 @@ for (const C of Object.values(CASES)) {
     if (d.beats.length !== 4) fail(C, `${where}: needs four beats`); known(d.touch, where);
     if (!C.nodes.some(x => x.from === k + 1) && !d.touch) fail(C, `${where}: adds nothing and highlights nothing`);
     for (const o of d.opts) { const at = o.best ? k + 1 : k; hops(o.go, at, Diagram.visible(C, at), `${where}, "${o.t.slice(0, 30)}"`); if (!o.best && !o.red) fail(C, `${where}: weak option marks no part`); known(o.red, where); for (const r of o.red || []) if (!Diagram.visible(C, k).has(r)) fail(C, `${where}: marks "${r}", which isn't visible yet`); }
-    if (words(d.beats.join(" ")) > 125) fail(C, `${where}: the spoken answer has ${words(d.beats.join(" "))} words`);
+    if (words(d.beats.join(" ")) > (C.plain ? 175 : 125)) fail(C, `${where}: the spoken answer has ${words(d.beats.join(" "))} words`);
     if (d.real && !/^https:\/\//.test(d.real.u)) fail(C, `${where}: source link`);
   });
-  const ever = new Set(); C.watch.forEach((w, i) => { const where = `scene ${i + 1}`, vis = Diagram.shown(C, i); known(w.on, where); known(w.off, where); w.on.forEach(x => ever.add(x)); hops(w.go, w.step ?? n, vis, where); known(w.hot, where); if (words(w.say) > 48) fail(C, `${where}: ${words(w.say)} words`); if (w.m?.length !== 2) fail(C, `${where}: meter`); });
+  const ever = new Set(); C.watch.forEach((w, i) => { const where = `scene ${i + 1}`, vis = Diagram.shown(C, i); known(w.on, where); known(w.off, where); w.on.forEach(x => ever.add(x)); hops(w.go, w.step ?? n, vis, where); known(w.hot, where); if (words(w.say) > (C.plain ? 80 : 48)) fail(C, `${where}: ${words(w.say)} words`); if (w.m?.length !== 2) fail(C, `${where}: meter`); });
   for (const x of Diagram.visible(C, n)) if (!ever.has(x)) fail(C, `the walkthrough never shows "${x}"`);
   C.breaks.forEach(b => { known(b.red, b.id); hops(b.go, n, Diagram.visible(C, n), `break ${b.id}`); });
   for (const x of Diagram.visible(C, n)) if (!C.parts[x]) fail(C, `no description for part "${x}"`);
   for (const [k, p] of Object.entries(C.parts)) { if (!real.has(k)) fail(C, `describes unknown part "${k}"`); known(p.hurts, `part ${k}`); if (p.gone && !p.hurts) fail(C, `part ${k}: gone without hurts`); }
-  C.pushes.forEach(p => { if (p.real && !/^https:\/\//.test(p.real.u)) fail(C, `follow-up ${p.id}: source link`); if (words(p.strong) > 110) fail(C, `follow-up ${p.id}: ${words(p.strong)} words`); });
+  C.pushes.forEach(p => { if (p.real && !/^https:\/\//.test(p.real.u)) fail(C, `follow-up ${p.id}: source link`); if (words(p.strong) > (C.plain ? 150 : 110)) fail(C, `follow-up ${p.id}: ${words(p.strong)} words`); });
   // Overlaps while the walkthrough plays, when parts have moved in and out
   C.watch.forEach((w, i) => { const B = [...Diagram.shown(C, i)].map(id => [id, Diagram.box(C, id)]); B.forEach(([a, x], m) => B.slice(m + 1).forEach(([b, y]) => { if (x.l < y.r + 4 && y.l < x.r + 4 && x.t < y.b + 4 && y.t < x.b + 4) fail(C, `scene ${i + 1}: "${a}" and "${b}" overlap`); })); });
   // Layout at every step

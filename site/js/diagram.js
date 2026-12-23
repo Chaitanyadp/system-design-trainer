@@ -10,7 +10,7 @@ const still = matchMedia("(prefers-reduced-motion:reduce)").matches;
 function prepare(C) {
   if (C._ready) return C;
   C.N = {};
-  for (const n of C.nodes) { n.x = G.m + n.c * G.col; n.y = G.m + (C.top || 0) + n.r * G.row; n.w = G.w; n.h = G.h; C.N[n.id] = n; }
+  for (const n of C.nodes) { n.x = G.m + n.c * G.col; n.y = G.m + (C.top || 0) + n.r * (C.pitch || G.row); n.w = G.w; n.h = G.h; C.N[n.id] = n; }
   for (const f of C.frames || []) { f.frame = true; C.N[f.id] = f; }
   C.E = C.edges.map(([a, b, o = {}]) => {
     const own = id => { const n = C.N[id]; return n.frame ? { from: Math.max(n.from || 0, Math.min(...n.over.map(i => C.N[i].from))), to: Infinity } : { from: n.from || 0, to: n.to ?? Infinity }; };
@@ -60,6 +60,9 @@ let CC = null; // the case being drawn, for frame lookups
 const seen = (id, vis) => CC.N[id].frame ? CC.N[id].over.some(i => vis.has(i)) : vis.has(id);
 
 /* ---------- drawing ---------- */
+// One small sign for each kind of part, 14 units wide, around its centre
+const ICON = { caller: "M0-6a3 3 0 1 1 0 6a3 3 0 1 1 0-6M-6 7a6 5 0 0 1 12 0", service: "M-6-6h12v5h-12zM-6 1.5h12v5h-12zM-3-3.5h.1M-3 4h.1", store: "M-6-4a6 2.4 0 1 0 12 0a6 2.4 0 1 0-12 0v8a6 2.4 0 0 0 12 0v-8M-6 0a6 2.4 0 0 0 12 0",
+  queue: "M-7-4v8M-2.5-4v8M2-4v8M5 0h3M6-2l2 2l-2 2", worker: "M0-3a3 3 0 1 1 0 6a3 3 0 1 1 0-6M0-7v3M0 4v3M-7 0h3M4 0h3M-5-5l2 2M3 3l2 2M-5 5l2-2M3-3l2-2", vendor: "M-4 5h8a3.3 3.3 0 0 0 .4-6.5a4.8 4.8 0 0 0-9-.8A3.7 3.7 0 0 0-4 5z" };
 function shape(n) {
   const { x, y, w, h } = n, rect = (r, a = "") => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}"${a}/>`;
   if (n.k === "caller") return rect(h / 2);
@@ -88,7 +91,7 @@ function draw(C, o) {
     const hid = o.blind && !has(o.open, n.id), t = hid ? ["?"] : n.t, cx = n.x + n.w / 2 - (n.k === "queue" ? 4 : 0), dy = n.k === "store" ? 5 : 0;
     const cls = ["n", n.k, has(o.bad, n.id) && "bad", has(o.fresh, n.id) && "new", has(o.touch, n.id) && "touch", has(o.gone, n.id) && "gone", o.sel === n.id && "sel"].filter(Boolean).join(" ");
     const press = hid ? ` data-act="peek" data-v="${n.id}" role="button" tabindex="0" aria-label="Hidden part. Press to reveal"` : has(o.pick, n.id) ? ` data-act="part" data-v="${n.id}" role="button" tabindex="0" aria-pressed="${o.sel === n.id}" aria-label="${esc(n.t.join(" "))}. Press for details"` : "";
-    return `<g class="${cls}" data-n="${n.id}"${press}>${shape(n)}` +
+    return `<g class="${cls}" data-n="${n.id}"${press}>${shape(n)}` + (hid ? "" : `<g class="ic" transform="translate(${n.x + 4} ${n.y + 2})"><circle r="14"/><path d="${ICON[n.k]}"/></g>`) + (n.s && !hid ? `<text class="sub" x="${n.x + n.w / 2}" y="${n.y + n.h + 21}">${esc(n.s)}</text>` : "") +
       t.map((l, i) => `<text x="${cx}" y="${n.y + dy + (t.length > 1 ? 26 + i * 21 : 37)}">${esc(l)}</text>`).join("") +
       (has(o.bad, n.id) ? `<circle class="mk" cx="${n.x + n.w - 6}" cy="${n.y + 2}" r="11"/><text class="mk" x="${n.x + n.w - 6}" y="${n.y + 8}">!</text>` : "") + "</g>";
   }).join("");
@@ -107,7 +110,7 @@ function draw(C, o) {
   for (const e of C.E) if (/over|under/.test(e.r) && fit.has(e.a) && fit.has(e.b)) Y.push(e.r === "over" ? e.my - 30 : e.my + 26);
   for (const f of C.frames || []) if (step >= (f.from || 0) - 1 && f.over.some(i => fit.has(i))) { const b = box(C, f.id, fit); Y.push(b.t - ((C.notes || []).some(n => n.n === f.id) ? 28 : 4), b.b + 4); }
   const notesLow = (C.notes || []).filter(n => !C.N[n.n].frame && fit.has(n.n)).map(n => box(C, n.n).b + 30);
-  const y0 = Math.min(...B.map(b => b.t - 44), ...Y), y1 = Math.max(...B.map(b => b.b + 14), ...Y, ...notesLow);
+  const y0 = Math.min(...B.map(b => b.t - 44), ...Y), y1 = Math.max(...B.map(b => b.b + (C.pitch ? 34 : 14)), ...Y, ...notesLow);
   const names = C.nodes.filter(n => vis.has(n.id)).map(n => o.blind && !has(o.open, n.id) ? "hidden" : n.t.join(" ")).join(", ");
   return { svg: `<defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path class="ah" d="M0 1L9 5L0 9z"/></marker></defs>${svg}<g class="fly"></g>`, view: `0 ${y0} ${C.W} ${y1 - y0}`, names };
 }
@@ -144,8 +147,9 @@ class Stage {
   async run(go) {
     this.stop();
     for (const g of go || []) {
-      const ok = (await Promise.all((Array.isArray(g) ? g : [g]).map(s => this.hop(s)))).every(Boolean);
-      if (!ok) return false;
+      const set = Diagram.msgs([g]), used = {}; this.on?.(g, false);
+      const ok = (await Promise.all(set.map(s => { const a = /^\w+/.exec(s)[0]; used[a] = (used[a] ?? -1) + 1; return this.hop(s, used[a]); }))).every(Boolean);
+      if (!ok) return false; this.on?.(g, true);
     }
     return true;
   }
@@ -159,31 +163,33 @@ class Stage {
     this.fly.append(g); g._w = w; return g;
   }
   // Keep a moving label inside the picture
-  put(g, x, y) { const v = this.svg.viewBox.baseVal; x = Math.max(v.x + g._w / 2 + 4, Math.min(v.x + v.width - g._w / 2 - 4, x)); g.setAttribute("transform", `translate(${x} ${Math.max(v.y + 18, y)})`); }
+  put(g, x, y) { const v = this.svg.viewBox.baseVal; y = Math.min(v.y + v.height - 18, y); x = Math.max(v.x + g._w / 2 + 4, Math.min(v.x + v.width - g._w / 2 - 4, x)); g.setAttribute("transform", `translate(${x} ${Math.max(v.y + 18, y)})`); }
   glow(id, bad) { const e = this.svg.querySelector(`[data-n="${id}"]`); if (e) { e.classList.add(bad ? "hurt" : "hit"); if (!bad) setTimeout(() => e.classList.remove("hit"), 700); } }
   get wide() { return this.scroller.scrollWidth > this.scroller.clientWidth + 4; }
   at(x) { const s = this.scroller; return x / this.svg.viewBox.baseVal.width * s.scrollWidth - s.clientWidth / 2; }
   pan(x) { if (this.wide) this.scroller.scrollTo({ left: this.at(x), behavior: still ? "auto" : "smooth" }); }
-  async hop(s) {
+  // The label stands still beside the sender, so it can be read. A dot travels along the line.
+  async hop(s, nth = 0) {
     const h = this.parse(s), C = this.C; CC = C;
     if (h.at) {
       const b = box(C, h.at, this.vis), g = this.pill(h.text, h.bad); this.pan(b.cx); this.glow(h.at, h.bad);
       const y = b.t - 20; this.put(g, b.cx, y);
-      const ok = await this.clock.during(1150 + h.text.length * 28, t => { g.style.opacity = Math.min(1, t * 8, (1 - t) * 8); if (!still) this.put(g, b.cx, y - 6 * Math.min(1, t * 5)); });
+      const ok = await this.clock.during(1300 + h.text.length * 42, t => { g.style.opacity = Math.min(1, t * 8, (1 - t) * 8); if (!still) this.put(g, b.cx, y - 6 * Math.min(1, t * 5)); });
       g.remove(); return ok;
     }
     const fits = e => edgeOn(e, this.step, this.vis), e = C.E.find(e => fits(e) && e.a === h.a && e.b === h.b) || C.E.find(e => fits(e) && e.a === h.b && e.b === h.a);
     if (!e) { console.error(`${C.id}: no line for "${s}" at step ${this.step}`); return true; }
     const P = route(C, e, this.vis), end = (id, p) => { const b = box(C, id, this.vis); return b.frame ? p : [b.cx, b.cy]; };
     const path = document.createElementNS("http://www.w3.org/2000/svg", "path"); path.setAttribute("d", `M${end(e.a, P[0])}L` + line(P).slice(1) + `L${end(e.b, P.at(-1))}`);
-    const L = path.getTotalLength(), back = e.a !== h.a, g = this.pill(h.text), wide = this.wide; let sx = this.scroller.scrollLeft; if (wide) this.scroller.scrollTo({ left: sx, behavior: "auto" });
+    const L = path.getTotalLength(), back = e.a !== h.a, g = this.pill(h.text), dot = document.createElementNS("http://www.w3.org/2000/svg", "circle"), wide = this.wide; let sx = this.scroller.scrollLeft; if (wide) this.scroller.scrollTo({ left: sx, behavior: "auto" });
     const ease = t => t < .5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2;
-    const ok = await this.clock.during(Math.max(950, Math.min(2100, 560 + L * 1.5)), t => {
-      const k = still ? .5 : ease(t), p = path.getPointAtLength(L * (back ? 1 - k : k)); this.put(g, p.x, p.y); g.style.opacity = Math.min(1, t * 7, (1 - t) * 7);
+    const S = box(C, nth > 1 ? h.b : h.a, this.vis), ly = nth === 1 ? S.b + 20 : S.t - 20; dot.setAttribute("class", "dot"); dot.setAttribute("r", 8); this.fly.prepend(dot); this.glow(h.a);
+    const ok = await this.clock.during(1300 + h.text.length * 42, t => {
+      const k = still ? .5 : ease(t), p = path.getPointAtLength(L * (back ? 1 - k : k)); dot.setAttribute("cx", p.x); dot.setAttribute("cy", p.y); this.put(g, S.cx, ly); g.style.opacity = Math.min(1, t * 7, (1 - t) * 7);
       if (wide) this.scroller.scrollLeft = sx += (this.at(p.x) - sx) * (still ? 1 : .12);
     });
-    g.remove(); if (ok) this.glow(h.b); return ok;
+    g.remove(); dot.remove(); if (ok) this.glow(h.b); return ok;
   }
 }
-window.Diagram = { Stage, Clock, shape, draw, prepare, visible, shown, steps, box, route, line, G, edgeOn(C, e, step, vis) { CC = C; return edgeOn(e, step, vis); }, parse: Stage.prototype.parse, esc, still };
+window.Diagram = { msgs: go => (go || []).flatMap(g => g?.m ? g.m : g).flat(), Stage, Clock, shape, draw, prepare, visible, shown, steps, box, route, line, G, edgeOn(C, e, step, vis) { CC = C; return edgeOn(e, step, vis); }, parse: Stage.prototype.parse, esc, still };
 }

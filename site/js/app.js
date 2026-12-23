@@ -105,7 +105,7 @@ const two = (caption, more = "") => `<section class="band"><div class="in two${m
 const capRow = `<div class="cap"><span id="cap"></span><button class="mini" data-act="replay" id="replay">Replay</button></div>`;
 const V = {
   watch: () => two(`<div class="ctl" role="group" aria-label="Walkthrough controls"><button data-act="step" data-v="-1" id="prev">Back</button><button class="go" data-act="play" id="play">Play</button><button data-act="step" data-v="1" id="next">Next</button>
-    <label for="speed"><span>Speed</span> <select id="speed">${[.75, 1, 1.5].map(v => `<option value="${v}"${v === U.speed ? " selected" : ""}>${v}×</option>`).join("")}</select></label>${AI.tts ? `<button data-act="voice" id="voice" aria-pressed="${U.voice}">${U.voice ? "Reading aloud" : "Read aloud"}</button>` : ""}</div>`, `<div class="stackv"><ol class="chap" id="chap" aria-label="Steps"></ol><p class="mute">Basics in this case: ${Basics.list.filter(b => b.cases.includes(C.id)).map(b => `<a href="#basics-${b.id}">${b.name}</a>`).join(", ")}</p></div>`),
+    <label for="speed"><span>Speed</span> <select id="speed">${[.5, .75, 1, 1.5].map(v => `<option value="${v}"${v === U.speed ? " selected" : ""}>${v}×</option>`).join("")}</select></label>${AI.tts ? `<button data-act="voice" id="voice" aria-pressed="${U.voice}">${U.voice ? "Reading aloud" : "Read aloud"}</button>` : ""}</div>`, `<div class="stackv"><ol class="chap" id="chap" aria-label="Steps"></ol><p class="mute">Basics in this case: ${Basics.list.filter(b => b.cases.includes(C.id)).map(b => `<a href="#basics-${b.id}">${b.name}</a>`).join(", ")}</p></div>`),
   decide: () => two(capRow), break: () => two(capRow),
 
   clarify() {
@@ -187,7 +187,7 @@ function paintWatch() {
   const w = C.watch[U.scene], end = Diagram.visible(C, steps());
   if (U.gone) return stage.show({ gone: [U.part], bad: C.parts[U.part].hurts, pick: end, sel: U.part });
   const vis = Diagram.shown(C, U.scene);
-  stage.show({ step: w.step ?? steps(), vis, fresh: U.part ? null : w.on, touch: w.hot, cut: w.cut, pick: vis, sel: U.part, ghosts: true, fit: end });
+  stage.show({ step: w.step ?? steps(), vis, fresh: U.part ? null : w.on, touch: w.hot, cut: w.cut, pick: vis, sel: U.part, fit: end });
 }
 function paintDecide(run) {
   const d = C.decisions[U.k], p = S.picks[d.id], done = p !== undefined, best = d.opts.find(x => x.best), fixed = done && (d.opts[p].best || S.shown[d.id]), now = U.k + (fixed ? 1 : 0);
@@ -230,6 +230,10 @@ async function runFrom(auto) {
 function toScene(i) { const auto = U.playing && !U.paused; hush(); U.scene = Math.max(0, Math.min(C.watch.length - 1, i)); runFrom(auto); }
 function pause(on) { U.paused = on; if (on) { stage.clock.pause(); AI.tts?.pause().catch(() => {}); } else { stage.clock.resume(); AI.tts?.resume().catch(() => {}); } controls(); }
 function halt() { Basics.stop(); U.loop++; U.playing = U.paused = false; if (stage) { stage.stop(); stage.clock.resume(); } hush(); }
+
+/* ---------- dark or light: your choice is kept, until then the device decides ---------- */
+const dark = () => { const t = document.documentElement.dataset.theme; return t ? t === "dark" : matchMedia("(prefers-color-scheme:dark)").matches; };
+$("#theme").addEventListener("click", () => { const t = dark() ? "light" : "dark"; document.documentElement.dataset.theme = t; try { localStorage.setItem("theme", t); } catch {} });
 
 /* ---------- render ---------- */
 // Runs a repaint without losing the reader's place in a field or on a button
