@@ -11,7 +11,7 @@ window.CATALOG = [
       { id: "limiter", name: "Rate limiter", ready: true, twists: ["Token rate limiter"] },
       { id: "jobs", name: "Job scheduler", ready: true },
       { id: "shortener", name: "URL shortener", ready: true },
-      { id: "topk", name: "Top-K", twists: ["Game leaderboard"] },
+      { id: "topk", name: "Top-K", next: true, twists: ["Game leaderboard"] },
       { id: "autocomplete", name: "Search autocomplete", ready: true },
       { id: "crawler", name: "Web crawler", ready: true, twists: ["News aggregator"] }
     ] },
@@ -25,7 +25,7 @@ window.CATALOG = [
       { id: "drive", name: "Google Drive", ready: true },
       { id: "youtube", name: "YouTube", ready: true, twists: ["Spotify"] },
       { id: "s3", name: "Amazon S3" },
-      { id: "recs", name: "YouTube recommendations" }
+      { id: "recs", name: "YouTube recommendations", next: true }
     ] },
     { id: "money", name: "Money and booking", hue: 145, cases: [
       { id: "payments", name: "Payments and ledger", ready: true },
@@ -41,7 +41,7 @@ window.CATALOG = [
       { id: "queue", name: "Distributed queue", ready: true },
       { id: "kv", name: "Key-value store", ready: true },
       { id: "cache", name: "Distributed cache", ready: true },
-      { id: "monitoring", name: "Monitoring system" }
+      { id: "monitoring", name: "Monitoring system", next: true }
     ] }
   ] },
   { group: "AI systems", lines: [
@@ -66,10 +66,10 @@ window.CATALOG = [
     ] },
     { id: "compute", name: "AI infrastructure", hue: 60, cases: [
       { id: "serving", name: "Inference serving", ready: true, twists: ["Request batching"] },
-      { id: "batch", name: "Batch inference", twists: ["Text-to-video"] },
+      { id: "batch", name: "Batch inference", next: true, twists: ["Text-to-video"] },
       { id: "gpu", name: "GPU scheduler" },
       { id: "weights", name: "Model weight distribution" },
-      { id: "metering", name: "Token billing" }
+      { id: "metering", name: "Token billing", next: true }
     ] }
   ] }
 ];

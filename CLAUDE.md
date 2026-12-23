@@ -33,7 +33,7 @@ They catch missing lines, overlaps, cut-off text and dead buttons. They can't te
 2. Set `ready: true` in `catalog.js`, and move `next` on.
 3. Follow the five steps in `PLAN.md`. The reviewer must not be the writer.
 
-### What reviewers kept finding in the first 25 cases
+### What reviewers kept finding in the first 30 cases
 
 Check these before you hand a case over:
 
@@ -76,6 +76,15 @@ Check these before you hand a case over:
 - A repair that stops the failure but leaves the system far too slow.
 - "Read everything again" when the protection against repeats would refuse the corrected results.
 - A state that the crashing program kept only in its own memory, such as the number of tries.
+- Delays that nobody has added up. Noticing, counting, sending and five minutes in a nearby copy can break a promise of ten minutes.
+- A size for one part of the users and a load for all of them, such as memory for one language and questions from all.
+- A rule that needs something nobody stores, such as "50 different people" from a log without names.
+- A new leader that starts to read before the old one is locked out. It has to announce itself first.
+- A lifetime so short that refilling alone is more than the database can take.
+- One bookmark for several receivers. If one of them is away, it holds up the others or misses something.
+- A remedy that hides its own reason, and so switches itself off again.
+- A counter without a rule for who may raise it.
+- A tool for "nearly the same" used to find small changes.
 
 ### The format
 
@@ -128,4 +137,4 @@ Low glare on purpose: no pure black or white, muted colours, weight 600 at most.
 
 ## Putting it live
 
-The live site is a private Claude artifact called "System design: 40 cases". It has to be one, because the interviewer, speech and saved progress only work there. Publish the files in `site/` at the same paths, with the capabilities `db`, `user`, `sample`, `dictation` and `tts`. When you update it, send only the files that changed.
+The live site is a private Claude artifact called "System design: 43 cases". It has to be one, because the interviewer, speech and saved progress only work there. Publish the files in `site/` at the same paths, with the capabilities `db`, `user`, `sample`, `dictation` and `tts`. When you update it, send only the files that changed.

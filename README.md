@@ -12,11 +12,11 @@ A site for practising system design interviews, for classic systems and AI syste
 
 Ready now:
 
-- Classic: chat app, news feed, Google Drive, YouTube, notification system, rate limiter, job scheduler, URL shortener, payments and ledger, airline booking, Uber, distributed queue
+- Classic: chat app, news feed, Google Drive, YouTube, notification system, rate limiter, job scheduler, URL shortener, payments and ledger, airline booking, Uber, distributed queue, Google Docs, key-value store, distributed cache, web crawler, search autocomplete
 - AI: enterprise RAG assistant, document extraction, LLM gateway, ChatGPT-style chat, voice agent, refunds agent, coding assistant, deep research agent, safe agent platform, code sandbox, long-term memory, agent evaluation, inference serving
 - 29 basics, such as queues, caches, idempotency keys and embeddings. Each is a short animation that shows the same work without the idea and with it.
 
-The other 15 cases are in [PLAN.md](PLAN.md).
+The other 13 cases are in [PLAN.md](PLAN.md).
 
 To run it on your own computer:
 
