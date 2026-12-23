@@ -83,7 +83,7 @@ with sync_playwright() as p:
             if i < len(C["scenes"]) - 1: pg.click("#next")
         if not pg.is_disabled("#next"): fail(f"{c}: Next still works after the last step")
         if not pg.locator("text=Now design it yourself").is_visible(): fail(f"{c}: no way on from the walkthrough")
-        pg.wait_for_function("n=>document.querySelectorAll('#chap .was').length===n", arg=len(C["scenes"]), timeout=20000)
+        pg.wait_for_function("n=>document.querySelectorAll('#chap .was').length===n", arg=len(C["scenes"]), timeout=240000)
         for k, hurts in C["gone"]:
             pg.click(f'g[data-v="{k}"]'); pg.click("text=Take it out")
             if not pg.locator("svg .gone").count() or pg.locator("svg .bad").count() != hurts: fail(f"{c}: taking out {k} shows the wrong damage")
@@ -144,7 +144,7 @@ with sync_playwright() as p:
         go(pg, "basics"); pg.wait_for_function("()=>document.querySelectorAll('.pic svg').length===Basics.list.length", timeout=30000)
         go(pg, "basics-gpu"); pg.wait_for_selector("#bplay"); pg.select_option("#speed", "1.5"); pg.click("#bplay"); pg.wait_for_timeout(400); a = pg.inner_text("#bm0"); pg.click("text=Pause"); pg.wait_for_timeout(150); a = pg.inner_text("#bm0"); pg.wait_for_timeout(700)
         if pg.inner_text("#bm0") != a: fail("basics: Pause doesn't stop the animation")
-        pg.click("text=Resume"); pg.wait_for_selector("text=Play again", timeout=20000)
+        pg.click("text=Resume"); pg.wait_for_selector("text=Play again", timeout=240000)
         if (pg.inner_text("#bm0"), pg.inner_text("#bm1")) != ("17", "11"): fail("basics: the numbers at the end are wrong")
         pg.click("text=Show the answer"); pg.wait_for_selector("#bans li"); go(pg, "basics"); pg.wait_for_selector(".bcard em")
         pg.wait_for_timeout(1000)
@@ -171,7 +171,7 @@ with sync_playwright() as p:
     go(pg, f"{ids[0]}-watch"); pg.click("#voice"); pg.wait_for_timeout(300)
     if not pg.evaluate("SPOKE.length"): fail("read aloud: nothing was spoken")
     # A reading cut short by the browser must stop the walkthrough, not race through it
-    pg.evaluate("window.CUT='hidden'"); n = pg.evaluate("SPOKE.length"); pg.wait_for_function("()=>document.querySelector('#play').textContent.startsWith('Play')", timeout=20000); pg.wait_for_timeout(900)
+    pg.evaluate("window.CUT='hidden'"); n = pg.evaluate("SPOKE.length"); pg.wait_for_function("()=>document.querySelector('#play').textContent.startsWith('Play')", timeout=240000); pg.wait_for_timeout(900)
     if pg.evaluate("SPOKE.length") > n + 1: fail("read aloud: it carried on after being cut off")
     # Layout at three widths in both themes, without Claude, and with reduced motion on the phone
     for w, h, theme in [(390, 844, "light"), (390, 844, "dark"), (820, 1100, "dark"), (1280, 900, "light"), (1920, 1080, "dark")]:

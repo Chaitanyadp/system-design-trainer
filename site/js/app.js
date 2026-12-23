@@ -104,7 +104,7 @@ function review() {
 const two = (caption, more = "") => `<section class="band"><div class="in two${more ? " tour" : ""}"><div class="stagebox"><div class="stage" id="stage"></div>${caption}</div><div class="side stackv" id="side"></div>${more}</div></section>`;
 const capRow = `<div class="cap"><span id="cap"></span><button class="mini" data-act="replay" id="replay">Replay</button></div>`;
 const V = {
-  watch: () => two(`<div class="ctl" role="group" aria-label="Walkthrough controls"><button data-act="step" data-v="-1" id="prev">Back</button><button class="go" data-act="play" id="play">Play</button><button data-act="step" data-v="1" id="next">Next</button>
+  watch: () => two(`<p class="now" id="now" hidden></p><dl class="have" id="have" hidden></dl><div class="ctl" role="group" aria-label="Walkthrough controls"><button data-act="step" data-v="-1" id="prev">Back</button><button class="go" data-act="play" id="play">Play</button><button data-act="step" data-v="1" id="next">Next</button>
     <label for="speed"><span>Speed</span> <select id="speed">${[.5, .75, 1, 1.5].map(v => `<option value="${v}"${v === U.speed ? " selected" : ""}>${v}×</option>`).join("")}</select></label>${AI.tts ? `<button data-act="voice" id="voice" aria-pressed="${U.voice}">${U.voice ? "Reading aloud" : "Read aloud"}</button>` : ""}</div>`, `<div class="stackv"><ol class="chap" id="chap" aria-label="Steps"></ol><p class="mute">Basics in this case: ${Basics.list.filter(b => b.cases.includes(C.id)).map(b => `<a href="#basics-${b.id}">${b.name}</a>`).join(", ")}</p></div>`),
   decide: () => two(capRow), break: () => two(capRow),
 
@@ -148,6 +148,17 @@ const V = {
   }
 };
 
+/* ---------- captions, and what each one has at that moment ---------- */
+const caps = w => (w.go || []).map(g => g?.c).filter(Boolean), plain = h => h.replace(/<[^>]*>/g, "");
+const have = (at, was) => { const e = $("#have"); if (!e) return; e.hidden = !at; if (at) e.innerHTML = Object.keys(at).map(k => `<div class="${was && was[k] !== at[k] ? "new" : ""}"><dt>${C.has[k]}</dt><dd>${at[k]}</dd></div>`).join(""); };
+function follow(w) {
+  const all = caps(w), cap = $("#now"); let at = w.at; have(at); if (cap) { cap.hidden = !all.length; cap.textContent = all.length ? "Press Play, or press the step again, to see the messages one by one." : ""; }
+  stage.on = (g, done) => { const i = all.indexOf(g?.c); if (i < 0) return;
+    if (!done) { if (cap) cap.innerHTML = `<b>${i + 1}</b> ${g.c}`; $("#how")?.querySelectorAll("li").forEach((l, j) => l.classList.toggle("on", i === j)); }
+    else { if (g.see && at) { const was = at; at = { ...at, ...g.see }; have(at, was); } if (i === all.length - 1) $("#how li.on")?.classList.remove("on"); } };
+}
+const faq = () => { const l = C.faq?.[U.st]; return l ? `<section class="band faqs"><div class="in narrow"><details class="faq"><summary>Questions people ask here <small>${l.length}</small></summary><div class="items">${l.map(([q, a]) => `<details class="item"><summary><span>${q}</span></summary><p>${a}</p></details>`).join("")}</div></details></div></section>` : ""; };
+
 /* ---------- side panels next to a live diagram ---------- */
 const SIDE = {
   watch() {
@@ -157,7 +168,7 @@ const SIDE = {
       ${p.gone && U.gone ? `<p class="lead"><b class="bad">Without it.</b> ${p.gone}</p>` : ""}<div class="row">${p.gone ? `<button class="${U.gone ? "" : "go"}" data-act="gone">${U.gone ? "Put it back" : "Take it out"}</button>` : ""}<button data-act="unpart">Back to the walkthrough</button></div>`;
     }
     const w = C.watch[U.scene], end = U.scene === C.watch.length - 1;
-    return `<div class="scene"><span class="count">Step ${U.scene + 1} of ${C.watch.length}</span><h2>${w.t}</h2><p class="lead" aria-live="polite">${w.say}</p><div class="meter"><span>${w.m[0]}</span><b>${w.m[1]}</b></div></div>
+    return `<div class="scene"><span class="count">Step ${U.scene + 1} of ${C.watch.length}</span><h2>${w.t}</h2><p class="lead" aria-live="polite">${w.say}</p>${caps(w).length ? `<ol class="how" id="how">${caps(w).map(t => `<li>${t}</li>`).join("")}</ol>` : ""}${w.why ? `<p>${w.why}</p>` : ""}${w.tell ? `<p class="keep"><b>Say it in the interview</b>“${w.tell}”</p>` : ""}<div class="meter"><span>${w.m[0]}</span><b>${w.m[1]}</b></div></div>
     ${end ? `<div class="row">${link("clarify", "Now design it yourself")}</div>` : ""}
     <p class="mute small">Press any part of the diagram to see why it's there, or take it out.</p>`;
   },
@@ -187,16 +198,17 @@ function paintWatch() {
   const w = C.watch[U.scene], end = Diagram.visible(C, steps());
   if (U.gone) return stage.show({ gone: [U.part], bad: C.parts[U.part].hurts, pick: end, sel: U.part });
   const vis = Diagram.shown(C, U.scene);
-  stage.show({ step: w.step ?? steps(), vis, fresh: U.part ? null : w.on, touch: w.hot, cut: w.cut, pick: vis, sel: U.part, fit: end });
+  stage.show({ step: w.step ?? steps(), vis, fresh: U.part ? null : w.on, touch: w.hot, cut: w.cut, pick: vis, sel: U.part, fit: end }); follow(w);
 }
 function paintDecide(run) {
   const d = C.decisions[U.k], p = S.picks[d.id], done = p !== undefined, best = d.opts.find(x => x.best), fixed = done && (d.opts[p].best || S.shown[d.id]), now = U.k + (fixed ? 1 : 0);
   const added = C.nodes.filter(n => n.from === U.k + 1).map(n => n.id);
   stage.show({ step: now, fresh: fixed ? added : null, freshEdges: fixed ? C.E.filter(e => e.from === U.k + 1) : null, touch: fixed ? d.touch : null, bad: done && !fixed ? d.opts[p].red : null, fit: new Set([...Diagram.visible(C, U.k), ...Diagram.visible(C, U.k + 1)]) });
   $("#cap").textContent = !done ? "The design so far. Your choice changes it." : !fixed ? "The marked parts are where your choice breaks." : added.length ? "The brighter parts are what this decision added." : "The highlighted part is what this decision changed.";
+  stage.on = (g, before) => { if (g?.c && !before) $("#cap").innerHTML = g.c; };
   goNow = done ? (fixed ? best : d.opts[p]).go : null; $("#replay").hidden = !goNow; if (run && goNow) stage.run(goNow);
 }
-function paintBreak(run) { const b = C.breaks[U.b]; stage.show({ bad: b.red, cut: b.cut }); $("#cap").textContent = "The marked parts are where the trouble starts."; goNow = b.go; if (run) stage.run(goNow); }
+function paintBreak(run) { const b = C.breaks[U.b]; stage.show({ bad: b.red, cut: b.cut }); $("#cap").textContent = "The marked parts are where the trouble starts."; stage.on = (g, before) => { if (g?.c && !before) $("#cap").innerHTML = g.c; }; goNow = b.go; if (run) stage.run(goNow); }
 
 /* ---------- the walkthrough player ---------- */
 function controls() {
@@ -216,9 +228,10 @@ async function runFrom(auto) {
   const me = ++U.loop; Object.assign(U, { playing: auto, paused: false, part: null, gone: false }); stage.stop(); stage.clock.resume(); stage.clock.speed = U.speed;
   for (;;) {
     const w = C.watch[U.scene]; paintWatch(); side(); controls();
-    const read = w.say.split(" ").length / 3.1 * 1000, t0 = performance.now();
-    const spoken = U.voice && AI.tts ? AI.tts.speak(w.say, { rate: Math.min(1.5, U.speed), language: "en" }).then(() => "said", unsaid) : "silent";
-    let ok = await stage.run(w.go); if (me !== U.loop) return;
+    const long = caps(w).length > 0, time = t => plain(t).split(" ").length / 3.1 * 1000, text = plain([w.say, ...caps(w), w.why || ""].join(" ")).slice(0, 1900); let read = time(w.say), t0 = performance.now();
+    const spoken = U.voice && AI.tts ? AI.tts.speak(text, { rate: Math.min(1.5, U.speed), language: "en" }).then(() => "said", unsaid) : "silent";
+    if (long && auto && spoken === "silent") { await stage.clock.during(read); if (me !== U.loop) return; }
+    let ok = await stage.run(w.go); if (me !== U.loop) return; if (long) { read = time((w.why || "") + " " + (w.tell || "")); t0 = performance.now(); }
     const how = await spoken; if (me !== U.loop) return;
     if (how === "stop") U.playing = false; else if (how === "silent" && U.playing) ok = await stage.clock.during(Math.max(900, read - (performance.now() - t0) * U.speed));
     if (me !== U.loop || !ok) return;
@@ -247,7 +260,7 @@ const side = () => { const el = $("#side"); if (el && SIDE[U.st]) keep(() => { e
 function render(top) {
   keep(() => {
     const live = SIDE[U.st] && U.page === "case";
-    main.innerHTML = U.page === "home" ? home() : U.page === "review" ? review() : U.page === "basics" ? basics() : U.page === "basic" ? basic() : V[U.st]();
+    main.innerHTML = U.page === "home" ? home() : U.page === "review" ? review() : U.page === "basics" ? basics() : U.page === "basic" ? basic() : V[U.st]() + faq();
     stage = null;
     if (U.page === "case" && $("#stage")) stage = new Stage($("#stage"), C);
     if (live) { $("#side").innerHTML = SIDE[U.st](); ({ watch: () => { paintWatch(); controls(); }, decide: () => paintDecide(false), break: () => paintBreak(top) })[U.st](); }

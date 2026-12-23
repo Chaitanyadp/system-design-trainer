@@ -147,7 +147,7 @@ class Stage {
   async run(go) {
     this.stop();
     for (const g of go || []) {
-      const set = Diagram.msgs([g]), used = {}; this.on?.(g, false);
+      const set = Diagram.msgs([g]), used = {}; this.hold = g?.c ? g.c.split(" ").length / 3 * 1000 : 0; this.on?.(g, false);
       const ok = (await Promise.all(set.map(s => { const a = /^\w+/.exec(s)[0]; used[a] = (used[a] ?? -1) + 1; return this.hop(s, used[a]); }))).every(Boolean);
       if (!ok) return false; this.on?.(g, true);
     }
@@ -174,7 +174,7 @@ class Stage {
     if (h.at) {
       const b = box(C, h.at, this.vis), g = this.pill(h.text, h.bad); this.pan(b.cx); this.glow(h.at, h.bad);
       const y = b.t - 20; this.put(g, b.cx, y);
-      const ok = await this.clock.during(1300 + h.text.length * 42, t => { g.style.opacity = Math.min(1, t * 8, (1 - t) * 8); if (!still) this.put(g, b.cx, y - 6 * Math.min(1, t * 5)); });
+      const ok = await this.clock.during(Math.max(this.hold || 0, 1300 + h.text.length * 42), t => { g.style.opacity = Math.min(1, t * 8, (1 - t) * 8); if (!still) this.put(g, b.cx, y - 6 * Math.min(1, t * 5)); });
       g.remove(); return ok;
     }
     const fits = e => edgeOn(e, this.step, this.vis), e = C.E.find(e => fits(e) && e.a === h.a && e.b === h.b) || C.E.find(e => fits(e) && e.a === h.b && e.b === h.a);
@@ -184,8 +184,8 @@ class Stage {
     const L = path.getTotalLength(), back = e.a !== h.a, g = this.pill(h.text), dot = document.createElementNS("http://www.w3.org/2000/svg", "circle"), wide = this.wide; let sx = this.scroller.scrollLeft; if (wide) this.scroller.scrollTo({ left: sx, behavior: "auto" });
     const ease = t => t < .5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2;
     const S = box(C, nth > 1 ? h.b : h.a, this.vis), ly = nth === 1 ? S.b + 20 : S.t - 20; dot.setAttribute("class", "dot"); dot.setAttribute("r", 8); this.fly.prepend(dot); this.glow(h.a);
-    const ok = await this.clock.during(1300 + h.text.length * 42, t => {
-      const k = still ? .5 : ease(t), p = path.getPointAtLength(L * (back ? 1 - k : k)); dot.setAttribute("cx", p.x); dot.setAttribute("cy", p.y); this.put(g, S.cx, ly); g.style.opacity = Math.min(1, t * 7, (1 - t) * 7);
+    const ok = await this.clock.during(Math.max(this.hold || 0, 1300 + h.text.length * 42), t => {
+      const k = still ? .5 : ease(Math.min(1, t * 1.25)), p = path.getPointAtLength(L * (back ? 1 - k : k)); dot.setAttribute("cx", p.x); dot.setAttribute("cy", p.y); this.put(g, S.cx, ly); g.style.opacity = Math.min(1, t * 7, (1 - t) * 7);
       if (wide) this.scroller.scrollLeft = sx += (this.at(p.x) - sx) * (still ? 1 : .12);
     });
     g.remove(); dot.remove(); if (ok) this.glow(h.b); return ok;
