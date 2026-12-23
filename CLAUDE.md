@@ -33,7 +33,7 @@ They catch missing lines, overlaps, cut-off text and dead buttons. They can't te
 2. Set `ready: true` in `catalog.js`, and move `next` on.
 3. Follow the five steps in `PLAN.md`. The reviewer must not be the writer.
 
-### What reviewers kept finding in the first 20 cases
+### What reviewers kept finding in the first 25 cases
 
 Check these before you hand a case over:
 
@@ -67,6 +67,15 @@ Check these before you hand a case over:
 - A way out that isn't there at that hour, such as a front desk at night.
 - An output that can carry a secret out, such as a picture or a link in a report.
 - A `gone` text that sends everybody to the few people who are there.
+- A hold that runs out is not a decision. Check both sides once more when it counts: the ride has no driver yet, and the driver has no other ride.
+- A peak that needs more cars or workers than there are. Work out how many are busy at that moment.
+- Several copies of a part that each count for themselves. A limit needs one place where it's counted.
+- A rule so strict that the normal work no longer gets done, and a way out that breaks the same rule.
+- A part that runs later, but has to ask the person something. Say who asks, and when.
+- Deleting one mention when there are many: other places, other copies, and the request to delete itself.
+- A repair that stops the failure but leaves the system far too slow.
+- "Read everything again" when the protection against repeats would refuse the corrected results.
+- A state that the crashing program kept only in its own memory, such as the number of tries.
 
 ### The format
 

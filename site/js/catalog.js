@@ -12,8 +12,8 @@ window.CATALOG = [
       { id: "jobs", name: "Job scheduler", ready: true },
       { id: "shortener", name: "URL shortener", ready: true },
       { id: "topk", name: "Top-K", twists: ["Game leaderboard"] },
-      { id: "autocomplete", name: "Search autocomplete" },
-      { id: "crawler", name: "Web crawler", twists: ["News aggregator"] }
+      { id: "autocomplete", name: "Search autocomplete", next: true },
+      { id: "crawler", name: "Web crawler", next: true, twists: ["News aggregator"] }
     ] },
     { id: "social", name: "Social and real time", hue: 240, cases: [
       { id: "chat", name: "Chat app", ready: true },
