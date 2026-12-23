@@ -213,148 +213,148 @@ CASE({
 
   /* ---------- 3. Decide ---------- */
   decisions: [
-    { id: "merge", short: "Two at the same time",
-      ask: "The text is 'Meet Monday'. Lena adds 'on' in the middle, and Rui adds 'at 9' at the end, in the same second. What should be there, and how do you get there?",
+    { id: "merge", short: "Two edits at the same time",
+      ask: "The text says \"Meet Monday\". In the same second, Lena adds \"on\" in the middle and Rui adds \"at 9\" at the end. How do you make sure that both edits survive?",
       opts: [
-        { t: "One at a time: whoever types locks the paragraph", red: ["web", "rui"],
-          go: ["lena>web:I'm in this paragraph", "web>rui:locked by Lena", "rui!:waits", "lena!:gets a coffee", "rui!x:still locked"],
-          fx: "Nothing can collide, and it's easy to build. For a form with fields, I'd do it. But people in a meeting want to work in the same paragraph. And if Lena goes for a coffee, somebody has to decide when her lock ends. In Rui's browser, the most common word is then 'locked'." },
-        { t: "Send the whole text, and compare on the server", red: ["web", "db"],
-          go: ["lena>web:Meet on Monday", "rui>web:Meet Monday at 9", "web!:compares three texts", "web>db:Meet on Monday at 9", "web!x:next time it has to guess"],
-          fx: "With the old text next to it, a server can find out what each of them did. That's how programmers put code together, and here it even works. But they save every hour, and not four times a second. A whole text for each letter is a lot. And if both change the same word, a comparison can only guess what they did." },
-        { t: "Send only what changed. One server puts it in order, and adapts the places", best: true,
+        { t: "Lock the paragraph while somebody types in it", red: ["web", "rui"],
+          go: ["lena>web:Lock this paragraph for me", "web>rui:Locked by Lena", "rui!:Has to wait", "lena!:Goes to get a coffee", "rui!x:Still locked"],
+          fx: "With a lock, only one person can type in a paragraph, so two edits can never meet. It's easy to build, and for a form with separate fields I'd do it. But people in a meeting want to write in the same paragraph. And if Lena goes for a coffee without releasing the lock, Rui waits. You'd also need a rule for when her lock ends." },
+        { t: "Send the whole text, and let the server compare the versions", red: ["web", "db"],
+          go: ["lena>web:My text: \"Meet on Monday\"", "rui>web:My text: \"Meet Monday at 9\"", "web!:Compares both with the old text", "web>db:Save \"Meet on Monday at 9\"", "web!x:Next time it may have to guess"],
+          fx: "The server compares both texts with the old one, finds out what each person changed, and merges the changes. Programmers use the same idea to merge code (a three-way merge), and it works in this example. But programmers merge a few times a day, not four times a second. Sending the full text for every small edit is a lot of data. And if both change the same word, the server can only guess what each of them did." },
+        { t: "Send only the edits. One server orders them and adjusts their positions", best: true,
           go: OT,
-          fx: "Each change says what, where, and after which number. If others were saved in between, the server shifts the place: 11 becomes 14. If both type at exactly the same place, the change with the lower number stands first. The browsers follow the same rules for what they've typed themselves. So all of them get the same text. This is called operational transformation." }
+          fx: "Each edit says what to insert, at which position, and based on which version. The server adjusts the position for everything saved since that version, so 11 becomes 14. If both insert at exactly the same position, a fixed rule decides: the edit that was saved first comes first. The browsers use the same rules for their own unconfirmed edits, so everybody ends up with the same text. This is <b>operational transformation</b>, or OT." }
       ],
       beats: [
-        "A place in the text is only true for the version in which somebody saw it. By the time it arrives, it may have moved.",
-        "So a change says after which number it was made. One server gives numbers, and shifts the place by everything that came in between.",
-        "The rules for shifting are hard to get right, above all with bold text and lists. And there has to be a server that decides.",
-        "If devices had to work together without any server, I'd give each letter a fixed name of its own instead. That's called a CRDT."
+        "A position in the text is only correct for the version in which the person saw it. By the time the edit reaches the server, other edits may have moved the text.",
+        "I'd use operational transformation. Each edit carries the version it's based on. One server orders the edits and adjusts each position for the edits saved in between.",
+        "The adjustment rules are hard to get right, especially with bold text, lists and tables. It also needs a central server that decides the order.",
+        "I'd switch to a CRDT if devices had to merge their edits without a central server. In a CRDT, each character has its own permanent ID, so no position ever needs adjusting."
       ],
       real: { t: "Google explained in 2010 how its editor does this. The server keeps a numbered list of all changes. A new one is adapted to everything that was saved since the version that this browser knew.", u: "https://drive.googleblog.com/2010/09/whats-different-about-new-google-docs.html" } },
 
-    { id: "echo", short: "See your own letters", touch: ["lena", "rui"],
-      ask: "The way to the server and back takes 100 milliseconds, and on a phone sometimes a second. When does Lena see the letter that she's just typed?",
+    { id: "echo", short: "See your own typing", touch: ["lena", "rui"],
+      ask: "A message to the server and back takes about 100 milliseconds, and on a phone sometimes a second. When should Lena see the character she has just typed?",
       opts: [
         { t: "When the server has confirmed it", red: ["lena"],
-          go: ["lena>doc:'T'", "doc!:number 43", "doc>lena:43: 'T'", "lena!x:every letter, late"],
-          fx: "Then everybody always sees the same text, and there's nothing to adapt in the browser. That's how old terminals worked, and for a button it's fine. But if letters come a tenth of a second late, typing feels sticky. On a phone with a weak signal, it's unusable." },
-        { t: "At once, and each letter is sent immediately", red: ["doc", "lena"],
-          go: ["lena>doc:'T', after 42", "lena>doc:'e', after 42 and 1", "lena>doc:'a', after 42 and 2", "doc!:Rui's 43 came between", "doc!x:adapts each for each state"],
-          fx: "Now it feels right. But Lena may have ten letters on the way that nobody has confirmed. Each of them was typed on top of a state that only her browser knows. If something from Rui arrives in between, the server and the browser have to keep track of all these states. It's possible, but it's where the mistakes are." },
-        { t: "At once. But only one bundle is on the way, and the rest waits", best: true,
+          go: ["lena>doc:Insert \"T\"", "doc!:Saved as version 43", "doc>lena:Version 43: insert \"T\"", "lena!x:Every character appears late"],
+          fx: "Then everybody always sees the same text, and the browser never has to adjust anything. For a button, that's fine. But if each character appears a tenth of a second late, typing feels slow. On a phone with a weak signal, it can take a second for each character, and nobody would use it." },
+        { t: "At once, and send each character immediately", red: ["doc", "lena"],
+          go: ["lena>doc:Insert \"T\", based on v42", "lena>doc:Insert \"e\", based on v42 + \"T\"", "lena>doc:Insert \"a\", based on v42 + \"Te\"", "doc!:Rui's edit became version 43", "doc!x:Has to adjust each one differently"],
+          fx: "Now typing feels right. But Lena may have ten edits on the way that nobody has confirmed. Each is based on a text that only exists in her browser. If an edit from Rui is saved in between, the server has to work out each of those texts to adjust her edits correctly. It can be done, but it's complicated, and that's where bugs come from." },
+        { t: "At once, but send only one edit at a time and collect the rest", best: true,
           go: ECHO,
-          fx: "The browser has three things: what's confirmed, one bundle on the way, and what was typed since. When something comes from Rui, it's adapted to the last two, and they are adapted to it. So the server only ever sees changes that follow a state it knows. With a slow network, bundles get larger, and not more." }
+          fx: "The browser keeps three things: the text confirmed by the server, the one edit that's on the way, and everything typed since. When an edit from Rui arrives, the browser adjusts it to Lena's unconfirmed typing. The server only ever gets edits based on a version it knows. On a slow network, there are fewer but larger edits." }
       ],
       beats: [
-        "Your own letters have to be there at once. So for a moment, the browser is ahead of the server.",
-        "I'd show them right away, but never have more than one bundle on the way. The rest is collected until the answer comes.",
-        "The others see my letters one round trip later than they could. With 100 milliseconds, nobody notices. With two seconds, text appears in chunks.",
-        "For a drawing with thousands of points a second, I'd send without waiting, and accept that the last one wins."
+        "Typing has to feel instant, so for a moment the browser has to be ahead of the server.",
+        "I'd show each character at once, which is an optimistic update. The browser keeps only one unconfirmed edit on the way, and collects the rest until the confirmation arrives.",
+        "Other people see my typing a little later than they could. At 100 milliseconds nobody notices. At two seconds, my text appears in larger pieces.",
+        "For a drawing app with thousands of points per second, I'd send without waiting and accept that the last write wins, because one lost point doesn't matter."
       ],
       real: { t: "Google Docs does just this. Your own changes appear without waiting for the server, and the browser never has more than one unconfirmed change on the way.", u: "https://drive.googleblog.com/2010/09/whats-different-about-new-google-docs.html" } },
 
     { id: "home", short: "Who decides the order",
-      ask: "There are 50 servers. Lena's connection ends at server 7, and Rui's at server 12. Both send a change to the same document. Who gives the numbers?",
+      ask: "There are 50 servers. Lena is connected to server 7 and Rui to server 12. Both edit the same document. Which server gives out the version numbers?",
       opts: [
-        { t: "Any server. The database keeps them in order", red: ["doc", "db"],
-          go: ["lena>doc:server 7: after 44", "rui>doc:server 12: after 44", "doc>db:45, if 44 is the last", "doc>db:45, if 44 is the last", "db!x:one has to start again"],
-          fx: "This is correct, and no server is special. With one change a minute, I'd do it. But we promised 100 people, and that's 400 changes a second for one document. Reading, adapting and saving takes about 10 milliseconds, and in that time four others arrive. So nearly each one finds that another was faster, and starts again. And the servers still have to tell each other what's new." },
-        { t: "The first person's browser", red: ["lena", "doc"],
-          go: ["rui>doc:for Lena, please", "doc>lena:Rui: at 11: ' at 9'", "lena!:gives it number 45", "lena!x:closes her laptop"],
-          fx: "Then we hardly need any servers, and some games between two players work like that. But Lena's laptop has a weak connection, and everybody waits for it. When she closes it, somebody else has to take over in the middle of a sentence. And her browser could make up what Rui has written." },
-        { t: "For each document, one server. A list says which", best: true,
+        { t: "Any server. The database makes sure the numbers are in order", red: ["doc", "db"],
+          go: ["lena>doc:Server 7 gets Lena's edit, based on v44", "rui>doc:Server 12 gets Rui's edit, based on v44", "doc>db:Save as 45, if 44 is still the latest", "doc>db:Save as 45, if 44 is still the latest", "db!x:The second one fails and starts again"],
+          fx: "This is correct. A server may save version 45 only if 44 is still the latest version. If another server was faster, it has to adjust its edit and try again. With one edit a minute, I'd do it, because no server is special. But we promised 100 people, which is about 400 edits per second in one document. Reading, adjusting and saving takes about 10 milliseconds, and four new edits arrive in that time. So most attempts fail and start again. The servers would also have to tell each other about every edit." },
+        { t: "The browser of the first person who opened it", red: ["lena", "doc"],
+          go: ["rui>doc:Pass this edit on to Lena", "doc>lena:Rui: insert \" at 9\" at position 11", "lena!:Her browser makes it version 45", "lena!x:Closes her laptop"],
+          fx: "Then we hardly need any servers, and some two-player games work like this. But everybody would have to wait for Lena's connection. When she closes her laptop, another browser has to take over in the middle of a sentence. We also can't trust a browser: a changed one could make up edits in Rui's name." },
+        { t: "One server for each document. A directory says which one", best: true,
           go: HOME,
-          fx: "All connections for one document end at the same server. It has the text in memory, and gives out numbers without asking anybody. The 400 changes a second from 100 people are no problem for it. If it dies, the list gives the document to another one, with a higher round number. Other documents are on other servers, so all of it can grow." }
+          fx: "Everybody who opens this document is connected to the same server. It has the text in memory and gives out version numbers without asking anyone. The 400 edits per second from 100 people are easy for it. If it dies, the directory gives the document to another server and raises the epoch by one. Other documents are on other servers, so adding servers adds capacity." }
       ],
       beats: [
-        "Two changes need an order, and somebody has to decide it. The fastest is one server that asks nobody.",
-        "So each document has exactly one home at a time. A small, reliable list knows which server that is, and since which round.",
-        "If that server dies, this document stands still for about ten seconds. And a document can't be busier than one server can manage.",
-        "If each change stood for itself, such as a like, I'd let any server take it."
+        "Two edits at the same moment need an order. The fastest way is one server that decides without asking anyone.",
+        "I'd shard by document: each document has exactly one owner server at a time. A small, reliable directory says which server it is and in which epoch.",
+        "If that server dies, its documents can't save for about ten seconds, until another server takes over. And one document can never be busier than one server can handle.",
+        "If the order didn't matter, for example when counting likes, I'd let any server accept the write."
       ],
       real: { t: "Figma's design tool does it in the same way: each open document has a server process of its own, and that one decides the order.", u: "https://www.figma.com/blog/how-figmas-multiplayer-technology-works/" } },
 
     { id: "save", short: "What gets stored",
-      ask: "The document has 40 pages. Lena types a comma. What do you write to the disk?",
+      ask: "The document has 40 pages. Lena types a single comma. What does the server write to the disk?",
       opts: [
-        { t: "The whole document, each time", red: ["db", "doc"],
-          go: ["lena>doc:a comma", "doc>db:40 pages", "lena>doc:a space", "doc>db:40 pages", "db!x:480 KB a second for 4 B"],
-          fx: "It's simple, and there's always exactly one truth. For notes that are saved when you close them, that's best. But 40 pages are 120 KB, and she types four letters a second. And yesterday's text is overwritten, so 'what was here before?' has no answer." },
+        { t: "The whole document, after every edit", red: ["db", "doc"],
+          go: ["lena>doc:Insert \",\"", "doc>db:Save all 40 pages", "lena>doc:Insert \" \"", "doc>db:Save all 40 pages again", "db!x:480 KB per second for 4 characters"],
+          fx: "It's simple, and there's always exactly one current text. For a notes app that saves when you close the note, it's the best choice. But 40 pages are about 120 KB. With four edits per second, that's 480 KB per second for one person typing. And each save overwrites the old text, so you can't answer \"what did it say yesterday?\"" },
         { t: "The whole document, every 30 seconds", red: ["doc", "lena"],
-          go: ["lena>doc:two sentences", "doc!:only in memory", "doc!x:dies after 20 seconds", "lena!x:it said 'saved'"],
-          fx: "Now that's little work, and most of the time it goes well. But if the server dies in between, up to 30 seconds are gone. You could say 'saved' only every 30 seconds. Then somebody who closes the laptop after the last word has to wait for it." },
-        { t: "Add each change to a list. Store the whole text now and then", best: true,
+          go: ["lena>doc:Two new sentences", "doc!:Keeps them only in memory", "doc!x:Crashes after 20 seconds", "lena!x:They're gone, but it said \"Saved\""],
+          fx: "That's much less work for the disk, and usually it goes well. But if the server crashes between two saves, up to 30 seconds of typing are lost. You could show \"Saved\" only after each real save. Then somebody who wants to close the laptop has to wait up to 30 seconds for it." },
+        { t: "Add each edit to a log, and store the full text now and then", best: true,
           go: SAVE,
-          fx: "A change has 100 bytes, and adding to the end is the fastest thing a disk can do. First it's stored, and then everybody hears of it. That still fits into our half second: up to 250 milliseconds in the bundle, 50 to the server, about 20 to save and 50 to Rui make 370. Only with a weak signal, it takes longer. Every 500 changes, a helper builds the whole text from the last copy and the changes since. If that fails, nothing's lost: it's done again. After a month, old changes are pressed together, a minute at a time." }
+          fx: "An edit takes only 100 bytes, and adding to the end of a file is the fastest thing a disk can do. The server first saves the edit and then sends it to the others. That still fits into our half second: up to 250 ms waiting in Lena's browser until the next edit is sent, 50 ms to the server, about 20 ms to save, and 50 ms to Rui. That's 370 ms. Every 500 edits, a helper builds a new snapshot. If it fails, nothing is lost, because it can be built again from the log." }
       ],
       beats: [
-        "A change is tiny and the text is large. And I want to know later who changed what.",
-        "So each change is added to a list. It's 'saved' when two of three disks have it. Every 500 changes, the whole text is stored as well.",
-        "The list is a hundred times larger than the text. So after a month, I'd press old changes together, and keep one version for each minute.",
-        "If nobody worked together and nobody needed old versions, I'd store the text when it's closed."
+        "An edit is tiny and the document is large. I also need to know later who changed what.",
+        "I'd use an append-only log. An edit counts as saved when two of three replicas have it. Every 500 edits, I store a snapshot of the full text, so opening a document stays fast.",
+        "The log is about a hundred times larger than the text. So after a month, I'd combine old edits and keep only one version per minute.",
+        "If only one person edited each document and nobody needed old versions, I'd simply store the full text when it's closed."
       ] },
 
-    { id: "here", short: "Where the others are",
-      ask: "Lena wants to see where Rui is in the text. His cursor moves up to 20 times a second. How does she hear about it?",
+    { id: "here", short: "Show other people's cursors",
+      ask: "Lena wants to see where Rui's cursor is. A cursor can move up to 20 times per second. How does Lena's browser find out?",
       opts: [
-        { t: "Like every other change, with a number, in the list", red: ["log", "doc"],
-          go: ["rui>doc:cursor at 20", "doc>log:number 46: Rui at 20", "rui>doc:cursor at 21", "doc>log:number 47: Rui at 21", "log!x:6 times as much to store"],
-          fx: "There's only one way for everything, and the order is always right. But a cursor moves far more often than somebody types, also when they're only reading. With 20 movements and 4 letters a second, five of six entries would be cursors, on three disks, and worthless after a second. And in the history, you'd find where Rui was on Tuesday." },
+        { t: "Like every edit: with a version number, saved in the log", red: ["log", "doc"],
+          go: ["rui>doc:My cursor is at position 20", "doc>log:Version 46: Rui's cursor at 20", "rui>doc:My cursor is at position 21", "doc>log:Version 47: Rui's cursor at 21", "log!x:Most entries are now cursors"],
+          fx: "Then there's one way for everything, and the order is always right. But cursors move far more often than people type. With 20 movements and 4 edits per second, five of six entries in the log would be cursor positions. They'd be stored on three disks, although they're worthless after a second. The history would also show where Rui's cursor was last Tuesday, which nobody needs." },
         { t: "Not at all. It's only decoration", red: ["lena", "rui"],
-          go: ["lena!:rewrites a sentence", "rui!:rewrites the same one", "lena>doc:a new sentence", "rui>doc:a new sentence", "lena!x:now it's there twice"],
-          fx: "It saves a lot, and the texts still come out the same. But what the rules put together isn't always what people wanted. If both rewrite the same sentence, there are two of them. The cursor is what prevents that: people see that somebody's there, and wait or talk to each other." },
-        { t: "Beside the changes: only in memory, only the latest, and it may get lost", best: true,
+          go: ["lena!:Rewrites the first sentence", "rui!:Rewrites the same sentence", "lena>doc:Her new sentence", "rui>doc:His new sentence", "lena!x:Now both sentences are there"],
+          fx: "It saves work, and the text is still the same for everybody. But OT only guarantees that both see the same text, not that the text makes sense. If Lena and Rui rewrite the same sentence at the same time, the document ends up with two versions of it. Cursors prevent that: Lena sees that Rui is there, and waits or talks to him." },
+        { t: "Separately: only in memory, only the latest position", best: true,
           go: CURSOR,
-          fx: "Cursors take the same connection, but are never stored and get no number of their own. They only say after which change the place was true, so that it can be shifted. The server passes on at most five a second for each person, and only the latest one. Lena's browser moves it along when she types before it. If nothing is heard from Rui for 30 seconds, his cursor disappears." }
+          fx: "Cursor positions use the same connection as edits, but they get no version number and are never saved. The server sends at most five per second for each person, always the latest one. If one gets lost, the next one replaces it. If the server hears nothing from Rui for 30 seconds, his cursor disappears." }
       ],
       beats: [
-        "A letter has to be kept forever. A cursor is worthless after a second. So they shouldn't share a lane.",
-        "Cursors stay in memory, only the latest for each person, at most five times a second. If the server is busy, they're the first thing to be left out.",
-        "After a restart, all cursors are gone for a moment. And with 100 people, it gets confusing, so I'd only show those who are typing.",
-        "If it mattered later where somebody had looked, as in a training course, I'd record it, but separately."
+        "An edit has to be kept forever. A cursor position is worthless after a second. So I'd treat them differently.",
+        "Cursors are ephemeral data. I'd keep only the latest position of each person, only in memory, and send it at most five times per second. Under heavy load, I'd drop cursors first.",
+        "After a restart, all cursors are gone for a moment. With 100 people, the screen also gets confusing, so I'd show only those who are typing.",
+        "If somebody later needed to know where people had looked, for example in a training course, I'd save cursor positions, but in a separate store."
       ] },
 
     { id: "train", short: "Without a network",
-      ask: "Rui sits on a train for two hours and rewrites a paragraph. In the meantime, Lena has added 45 changes. What happens when his laptop is back?",
+      ask: "Rui sits on a train without a network for two hours and rewrites a paragraph. In the meantime, Lena makes 45 edits. What happens when Rui is back online?",
       opts: [
         { t: "Without a network, he can only read", red: ["rui"],
-          go: ["rui!:no network", "rui!:read only", "rui!:writes in another program", "rui>doc:pastes everything over it", "doc!x:Lena's changes are gone"],
-          fx: "Nothing can go wrong, and for a contract that's just been signed I'd do it. But people don't stop working. Rui writes in another program, and afterwards pastes everything back. Then Lena's changes are overwritten, and this time by hand." },
-        { t: "He gets a copy, and puts it together himself later", red: ["rui", "lena"],
-          go: ["rui!:'Offsite (Rui's copy)'", "rui>doc:upload the copy", "doc>lena:two documents now", "lena!x:which one is right?"],
-          fx: "Nobody overwrites anybody, and with photos or tables from another program there's no better way. But then there are two documents, with 45 changes in one and 60 in the other. Somebody has to compare them, and usually nobody does." },
-        { t: "His browser collects the changes, and sends them later with the old number", best: true,
+          go: ["rui!:No network, so read only", "rui!:Writes in another program", "rui>doc:Pastes his text over the paragraph", "doc!x:Lena's edits are gone"],
+          fx: "Nothing can go wrong in our system, and for a contract I'd do it. But Rui won't stop working. He writes in another program and later pastes his text over the paragraph. That deletes Lena's edits, so we've only moved the problem out of our system." },
+        { t: "He gets his own copy and merges it by hand later", red: ["rui", "lena"],
+          go: ["rui!:Works on \"Offsite (Rui's copy)\"", "rui>doc:Uploads his copy", "doc>lena:There are two documents now", "lena!x:Which one is right?"],
+          fx: "Nobody overwrites anybody. For photos or files from other programs, there's often no better way. But now there are two documents, with 45 edits in one and 60 in the other. Somebody has to compare them by hand, and usually nobody does." },
+        { t: "His browser stores the edits and sends them later with their old version", best: true,
           go: TRAIN,
-          fx: "It's the same as with half a second, only longer. The changes are on his disk, with the number they're based on. When he's back, all 60 go as one bundle and are adapted to everything that has happened. They're saved together or not at all. So if the connection breaks, he sends the same bundle again, and nothing is there twice or half. If both have changed the same paragraph, he sees it, marked in color, with a way back. After 30 days, his text comes as a suggestion." }
+          fx: "It works like step 2, only with more time in between. All 60 edits are sent as one batch with an ID. If the connection breaks, the browser sends the same batch again, and the ID shows the server whether it's already saved. So nothing appears twice. If Lena and Rui changed the same paragraph, Rui sees it highlighted and can go back. If he was offline for more than 30 days, his text is added as a suggestion instead." }
       ],
       beats: [
-        "To the server, two hours without a network are the same as a slow half second. The change says which number it follows.",
-        "So the browser keeps everything on the disk, and sends it when it can. The server adapts it, as always.",
-        "The letters come out the same for everybody. Whether the sentence still makes sense, no rule can say. So I'd show Rui what both have changed.",
-        "If the content must not be mixed, as in a contract, I'd turn his changes into suggestions."
+        "For the server, two hours offline is the same as a very slow message. The edit still says which version it's based on.",
+        "So the browser stores edits on the laptop's disk and sends them as one batch when it reconnects. The server transforms them against everything that happened since.",
+        "Everybody ends up with the same text, but no algorithm can guarantee that a sentence still makes sense. So I'd highlight paragraphs that both people changed.",
+        "If two people's text must never be mixed, as in a contract, I'd turn offline edits into suggestions that somebody has to accept."
       ],
       real: { t: "Figma goes another way. After a break, the app loads a fresh copy of the document, and then puts its own offline changes on top.", u: "https://www.figma.com/blog/how-figmas-multiplayer-technology-works/" } },
 
     { id: "undo", short: "What undo means", touch: ["lena", "doc"],
-      ask: "Lena wrote 'Draft: ' at the top, as number 151. Since then, Rui has written two paragraphs, up to number 400. Now she presses undo. What disappears?",
+      ask: "Lena wrote \"Draft: \" at the top. That was version 151. Since then, Rui has written two paragraphs, up to version 400. Now Lena presses undo. What should disappear?",
       opts: [
-        { t: "The last change in the document", red: ["rui", "doc"],
-          go: ["lena!:undo", "lena>doc:take back 400", "doc>rui:400 is gone", "rui!x:who deleted that?"],
-          fx: "In a program for one person, undo means just that, and it's easy: the list goes backwards. But here, the last change is Rui's. He's typing, and his last word disappears before his eyes. He writes it again, and Lena presses undo once more." },
-        { t: "Everything since her change: back to version 150", red: ["rui", "doc"],
-          go: ["lena!:undo", "lena>doc:back to 150", "doc>log:number 401: as in 150", "doc>rui:two paragraphs are gone", "rui!x:my work!"],
-          fx: "That's a useful button when somebody has ruined the whole document, and we have it in the history. But it takes everything along that came afterwards. Lena wanted to get rid of one word, and Rui loses two paragraphs." },
-        { t: "Her own last change, turned around, and adapted to all that came later", best: true,
+        { t: "The latest edit in the document", red: ["rui", "doc"],
+          go: ["lena!:Presses undo", "lena>doc:Take back version 400", "doc>rui:Version 400 is removed", "rui!x:Who deleted my word?"],
+          fx: "In a program for one person, undo works exactly like this: go back one edit. But here, the latest edit belongs to Rui. He's typing, and his last word disappears in front of him. He types it again, and Lena presses undo again." },
+        { t: "Everything since her edit: go back to version 150", red: ["rui", "doc"],
+          go: ["lena!:Presses undo", "lena>doc:Go back to version 150", "doc>log:Version 401: same text as version 150", "doc>rui:Two paragraphs are removed", "rui!x:My work is gone"],
+          fx: "Going back to an old version is useful when somebody has ruined the whole document, and the history page offers it. But it also removes everything that came later. Lena wants to remove one word, and Rui loses two paragraphs." },
+        { t: "Only her own last edit", best: true,
           go: UNDO,
-          fx: "Her browser keeps a list of her own changes. Undo makes the opposite of the last one: 'insert Draft: at 0' becomes 'delete 7 letters at 0'. That's adapted to everything since, and then it's a normal change. If Rui has deleted those letters already, nothing happens. His words are never touched." }
+          fx: "Lena's browser keeps a list of her own edits. Undo creates the opposite of the last one: \"insert 'Draft: ' at position 0\" becomes \"delete 7 characters at position 0\". The server adjusts it to everything saved since then. If Rui has already deleted those characters, nothing happens. His own words are never touched." }
       ],
       beats: [
-        "For Lena, undo means 'take back what I did'. She doesn't mean what somebody else did in the meantime.",
-        "So each browser remembers its own changes. Undo sends the opposite of the last one, adapted to everything since, as a new change.",
-        "It can have odd results. If she deleted a sentence and Rui wrote something in that place, her sentence comes back beside his.",
-        "If only one person can write at a time, undo is simply the last change."
+        "When Lena presses undo, she means \"take back what I did\". She doesn't mean what Rui did in the meantime.",
+        "So each browser remembers its own edits. Undo sends the inverse of the last one as a new edit, and the server transforms it like any other.",
+        "The result can be surprising. If Lena deleted a sentence and Rui wrote something in its place, undo brings her sentence back next to his.",
+        "If only one person can edit at a time, undo can simply remove the latest edit."
       ] }
   ],
 
