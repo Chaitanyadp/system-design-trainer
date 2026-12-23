@@ -55,9 +55,9 @@ const WRITE = [
 const TOMB = [
   { m: "shop>door:Delete Nora's cart", c: "Nora deletes her cart." },
   { m: ["door>a:Mark it as deleted, A:6 C:2", "door>b:Mark it as deleted, A:6 C:2"], c: "A and B don't remove it. They save a new version that says \"deleted\".", see: { a: "deleted (A:6 C:2)", b: "deleted (A:6 C:2)" } },
-  { m: "c!:Was away, still has the kettle", c: "C was restarting and missed it." },
+  { m: "c!:Was away, still has the old cart", c: "C was restarting and missed it. Its cart still has the kettle in it." },
   { m: "shop>door:What's in Nora's cart?", c: "The shop reads the cart." },
-  { m: ["b>door:Deleted, A:6 C:2", "c>door:A kettle, A:5 C:2"], c: "B says deleted, C says kettle. B's counters are higher, so it's the newer one." },
+  { m: ["b>door:Deleted, A:6 C:2", "c>door:The old cart with the kettle, A:5 C:2"], c: "B says deleted, C still shows the cart. B's counters are higher, so it's the newer one." },
   { m: "door>shop:There's no cart", c: "The shop gets the right answer." }
 ];
 const MERKLE = [
@@ -198,7 +198,7 @@ CASE({
       m: ["Writes that were refused", "0"] },
     { t: "Phone and laptop at the same time", step: 4, on: [],
       at: { a: "kettle, teapot, cups (A:2 C:1)", b: "kettle, teapot, cups (A:2 C:1)", c: "kettle, teapot, cups (A:2 C:1)" },
-      say: "On a train, Nora adds a spoon on her phone and a lamp on her laptop. The network is bad, and each change reaches only two machines. Every version carries small counters, a <b>vector clock</b>: how many changes from each machine it has seen.",
+      say: "On a train, Nora adds a spoon on her phone and a lamp on her laptop. The network is bad, and each change reaches only two machines. Every version carries small counters, a <b>vector clock</b>: how many changes from each machine it has seen. One machine takes each change first, and raises its own number. Her cart already holds a kettle, a teapot and cups.",
       go: VERSIONS,
       why: "The counters show that neither change knew about the other. So nothing is thrown away: the shop gets both and combines them.",
       tell: "I detect concurrent writes with version vectors, and let the application merge the versions.",
@@ -210,7 +210,7 @@ CASE({
       tell: "The storage engine is a log-structured merge tree: write-ahead log, memtable, sorted files and compaction.",
       m: ["Jumps on the disk for this write", "0"] },
     { t: "Deleted, but not gone", step: 6, on: [],
-      at: { a: "kettle (A:5 C:2)", b: "kettle (A:5 C:2)", c: "kettle (A:5 C:2)" },
+      at: { a: "whole cart (A:5 C:2)", b: "whole cart (A:5 C:2)", c: "whole cart (A:5 C:2)" },
       say: "Nora deletes her cart. If A and B simply removed it, C, which missed this, would still have the kettle, and it would look like something new. So they save a note that says \"deleted\". Such a mark is called a <b>tombstone</b>.",
       go: TOMB,
       why: "The mark is a newer version than the kettle, so it wins. It stays for ten days, long enough to reach every copy.",

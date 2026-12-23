@@ -34,7 +34,7 @@ const LEADER = [
   { m: "vote!:3 of 5 agree: B leads, round 12", c: "Three of the five voters are enough. They make B the leader, and count the <b>round</b> up to 12.", see: { b: "leads, round 12" } },
   { m: "shop>b:Message 882: order 5071 was sent", c: "The order service sends its next message to B.", see: { b: "up to 882, round 12" } },
   { m: "a!:Back again, still thinks it's round 11", c: "A minute later, A wakes up. It still believes that it's the leader.", see: { a: "thinks it leads" } },
-  { m: "vote>a:It's round 12 now. Follow B", c: "Round 11 is over. A deletes what B doesn't have, copies what it has missed, and follows B.", see: { a: "follows B" } }
+  { m: "vote>a:It's round 12 now. Follow B", c: "Round 11 is over. A drops anything that never reached the others, copies what it missed, and follows B.", see: { a: "follows B" } }
 ];
 const FETCH = [
   { m: "bill>a:From number 882, at most 1 MB", c: "Billing asks when it has time. It says where to start, and how much it can take." },
@@ -184,7 +184,7 @@ CASE({
       tell: "I'd use an append-only log. Messages aren't deleted on read. Each consumer group tracks its own offset.",
       m: ["Services that can see order 5071", "all that want to"] },
     { t: "240 logs instead of one", step: 2, on: ["a", "more"], off: ["log"],
-      say: "One log lives on one machine, and one reader after the other is far too slow for 200,000 messages a second. So the log is split into 240 smaller logs, called parts or <b>partitions</b>. The order number decides which part a message goes to, so all messages about one order stay together.",
+      say: "One log lives on one machine, and one reader after the other is far too slow for 200,000 messages a second. So the log is split into 240 smaller logs, called parts or <b>partitions</b>. The order number decides which part a message goes to, so all messages about one order stay together. Each part numbers its own messages, and within one group only one worker reads each part.",
       go: PART,
       why: "Within a part, the order is fixed. Between two different orders, there's no promised order, and nobody needs one. Each group can now have up to 240 workers reading at once.",
       tell: "I partition by order number. Ordering is guaranteed within a partition, and the partition count limits how many consumers can work in parallel.",
@@ -194,7 +194,7 @@ CASE({
       say: "So far part 7 exists only on machine A. If A burns down, the messages are gone. So two more machines, B and C, copy every message. A is the <b>leader</b>: it takes new messages. B and C are <b>followers</b>. This copying is called <b>replication</b>.",
       go: COPIES,
       why: "A says 'got it' only after the copies exist. So if A burns down now, message 881 is still on B and C. Billing also can't act on a message that could still disappear.",
-      tell: "Each partition has one leader and two followers. The leader acknowledges a write only when all in-sync replicas have it on disk.",
+      tell: "Each partition has one leader and two followers. The leader acknowledges a write only when all in-sync replicas (the copies that are keeping up) have it on disk.",
       m: ["Copies before 'got it'", "3"] },
     { t: "Machine A stops answering", step: 4, on: ["vote"],
       at: { a: "up to 881", b: "up to 881", c: "up to 881" },
@@ -204,7 +204,7 @@ CASE({
       tell: "Leader election goes through a quorum of five. Every leader has an epoch number, and requests with an older epoch are refused.",
       m: ["Part 7 takes no messages for", "4 seconds"] },
     { t: "Readers ask for messages", step: 5, on: [],
-      say: "A has caught up and leads again. How do messages get to the readers? The queue doesn't send them on its own, because it can't know how much each reader can handle. Each reader asks for them. If there's nothing new, its question just stays open. That's called <b>long polling</b>.",
+      say: "Later, A has caught up, and the voters let it lead again. How do messages get to the readers? The queue doesn't send them on its own, because it can't know how much each reader can handle. Each reader asks for them. If there's nothing new, its question just stays open. That's called <b>long polling</b>.",
       go: FETCH,
       why: "Every reader takes as much as it can, when it can. A slow one falls behind, but it slows down nobody else, and it can catch up later.",
       tell: "Consumers pull in batches, with long polling. So a slow consumer only builds up lag, and doesn't get overloaded.",
@@ -216,7 +216,7 @@ CASE({
       tell: "I commit the offset after processing, which gives at-least-once delivery. The consumer is idempotent, so a repeat does no harm.",
       m: ["Bills for order 5071", "1"] },
     { t: "Old messages move out", on: ["cold"],
-      say: "Keeping seven days on fast disks is expensive. So after one day, finished files move to <b>cheap storage</b>. On Friday, billing finds a mistake in its program. A corrected copy reads everything again from Tuesday, and writes into a new table. Its calls to the bank and its e-mails stay switched off.",
+      say: "Keeping seven days on fast disks is expensive. The log is kept as files. After one day, finished files move to <b>cheap storage</b>, leaving 52 TB on fast disks instead of 360 (all three copies counted). On Friday, billing finds a mistake in its program. A corrected copy reads everything again from Tuesday, and writes into a new table. Its calls to the bank and its e-mails stay switched off.",
       go: KEEP,
       why: "Reading again is possible because the messages are still there. The reader only has to set its bookmark back. Nearly all reading happens on new messages, so the slower storage is rarely used.",
       tell: "With tiered storage, recent data stays on local disks and older segments go to object storage. Consumers can rewind within the retention period.",

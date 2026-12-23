@@ -201,7 +201,7 @@ CASE({
       tell: "I rank in two stages: a light model for recall, then a heavy model for the final order.",
       m: ["Time for ranking", "150 ms"] },
     { t: "One last look before showing", on: [],
-      say: "Lists can be a little out of date. So the best 15 are checked once more, five more than the first screen needs. Has the author blocked Leo? Does the post still exist? One was deleted a minute ago, so it's left out.",
+      say: "Lists can be a little out of date. So the best 15 are checked once more, five more than the first screen needs. Has the author blocked Leo? Does the post still exist? The cache, which holds all recent posts, can tell. One was deleted a minute ago, so it's left out.",
       go: CHECK,
       why: "Whatever changed since the list was written is caught at the last moment.",
       tell: "Lists are only candidates. Privacy and deletes are checked at read time.",
@@ -213,11 +213,11 @@ CASE({
       tell: "I use cursor-based pagination over a snapshot of the ranked list.",
       m: ["Posts he sees twice", "0"] },
     { t: "Maya changes her mind", on: [],
-      say: "Maya deletes the photo. The number 5120 is still in 180 lists, but that does no harm. Whoever opens the app now gets a feed without it, because the last check finds that it's gone.",
+      say: "Maya deletes the photo. The number 5120 is still in 180 lists, but that does no harm. Whoever opens the app now gets a feed without it, because the last check finds that it's gone. From her tap until the cache knows takes about a second.",
       go: DELETE,
       why: "One change in one place takes effect everywhere, without touching 180 lists.",
       tell: "Deletes are enforced at read time, and cleaning up the lists can wait.",
-      m: ["Still sent to people for", "1 second"] }
+      m: ["Until new feeds leave it out", "1 second"] }
   ],
 
   /* ---------- 3. Decide ---------- */
