@@ -115,6 +115,19 @@ A basic shows the same work twice: side `a` without the idea, side `b` with it. 
 
 In `play`, x and y are always the centre. `s.node`, `s.line`, `s.dot`, `s.cell`, `s.spot`, `s.text` and `s.pill` each return a thing with `to(x, y, ms)`, `look(name)`, `say(text)`, `fade()` and `drop()`. `s.send(text, from, to)` is a label that travels and disappears. `s.all(list, gap, f)` starts one after the other. `s.wait(ms)` waits, and `s.meter(value, "ok" or "no")` sets the number. Looks: `ok` done, `no` lost or wrong, `off` waiting. Use `s.wait`, never `setTimeout`, so that Pause and the still pictures work.
 
+### The long form (`plain: true`)
+
+`docs.js` is the example. All other cases should be moved to it. It exists because the short texts and labels could not be understood without asking.
+
+- A step in `watch` has `say` (what was wrong before, what happens now), `go` with captions, `why` (the result, or why it works) and `tell` (the sentence for the interview, with the proper terms).
+- A message is `{ m: "a>b:label", c: "caption", see: { server: "the text it has now" } }`. The captions are also the numbered list beside the diagram. `m` can be a list that plays together.
+- `has` names the three places whose content is shown under the diagram, and `at` is what they have when the step starts.
+- A label is a full phrase: "Saved as version 41", not "number 41". Say what a number is. At most 46 characters.
+- `s` on a node is a short description under the box. `pitch` is the height of a row.
+- `faq` has a list of `[question, answer]` for each stage. It's closed when the page opens.
+- Use the proper term (optimistic update, append-only log, epoch), in bold, and explain it in the same sentence or the next one.
+- Test each sentence: would somebody who only read the steps before it understand it?
+
 ### Messages
 
 `"a>b:text"` moves a label along the line between two parts, in either direction. `"a!:text"` shows a label over a part, and `"a!x:text"` shows it as a failure. A nested list plays together. Keep labels under 28 characters.

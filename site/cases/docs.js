@@ -124,7 +124,7 @@ CASE({
     { id: "doc", k: "service", c: 1.4, r: 1, t: ["Document", "server"], s: "decides the order", from: 1 },
     { id: "who", k: "store", c: 1.4, r: 0, t: ["Document", "directory"], from: 3 },
     { id: "log", k: "store", c: 2.8, r: 1, t: ["Edit log"], s: "every edit, in order", from: 4 },
-    { id: "full", k: "store", c: 4.2, r: 1, t: ["Snapshots"], s: "sometimes the full text", from: 4 },
+    { id: "full", k: "store", c: 4.2, r: 1, t: ["Snapshots"], s: "a saved full text", from: 4 },
     { id: "here", k: "store", c: 2.8, r: 0, t: ["Cursor", "positions"], s: "only in memory", from: 5 },
     { id: "own", k: "store", c: 1.4, r: 2, t: ["Local", "storage"], s: "on Rui's laptop", from: 6 }
   ],
