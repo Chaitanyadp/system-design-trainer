@@ -24,12 +24,12 @@ const HOME = [
   { m: "lena>who:Which server has this document?", c: "Lena's browser asks the directory where this document is open." },
   { m: "who>lena:Server 7, epoch 3", c: "The answer: server 7. The <b>epoch</b> is a counter. It goes up by one each time the document moves to another server, and this is the third." },
   { m: "lena>doc:Connect me, I have version 44", c: "Lena connects to server 7 and says which version she has, so she only gets what she's missing." },
-  { m: "rui>doc:Connect me, I have version 44", c: "Rui's browser got the same answer from the directory. So both are on the same server." }
+  { m: "rui>doc:Connect me, I have version 44", c: "Rui has received all of Lena's edits by now, so he has version 44, too. The directory gave his browser the same answer, so both are on the same server." }
 ];
 const SAVE = [
   { m: "lena>doc:Insert \"Team: \" at position 0", c: "Lena writes \"Team: \" at the very beginning. Position 0 means before the first character." },
   { m: "doc>log:Add this edit as version 45", c: "The server adds the edit to the end of the log. Nothing that's already there is changed." },
-  { m: "log>doc:Written on 2 of 3 disks", c: "The log keeps three copies on three machines. As soon as two of them have the edit, losing one machine can't lose it." },
+  { m: "log>doc:Written on 2 of 3 disks", c: "The log keeps three copies, called <b>replicas</b>, on three machines. As soon as two of them have the edit, losing one machine can't lose it." },
   { m: ["doc>lena:Version 45 is saved", "doc>rui:Insert \"Team: \" at position 0"], c: "Only now does Lena see \"Saved\", and only now does Rui get the edit." },
   { m: "log>full:Version 500: save the full text", c: "Later, at version 500, a helper stores the whole text once. That's a <b>snapshot</b>." }
 ];
@@ -37,7 +37,7 @@ const CURSOR = [
   { m: "rui>doc:My cursor is at position 20", c: "Rui clicks right after \"Monday\", at position 20. His browser sends only this number and the version it belongs to, 45." },
   { m: "doc>here:Rui: position 20", c: "The server keeps it in memory. It writes nothing to a disk." },
   { m: "doc>lena:Rui's cursor is at position 20", c: "Lena sees a small coloured line with Rui's name at that place." },
-  { m: "lena!:Types \" HR\" before Rui's cursor", c: "Lena writes \" HR\" after \"Team\". That's 3 characters before Rui's cursor." },
+  { m: "lena!:Types \" HR\" before Rui's cursor", c: "Lena changes \"Team:\" to \"Team HR:\". She adds 3 characters (a space, H and R), and they're before Rui's cursor." },
   { m: "lena!:Moves Rui's cursor from 20 to 23", c: "Her browser moves his cursor along by 3, so it stays right after \"Monday\". It's the same calculation as for edits." }
 ];
 const TRAIN = [
@@ -162,7 +162,7 @@ CASE({
         { m: "rui>web:Save \"Meet Monday at 9\"", c: "Rui's browser sends his whole text. He hasn't seen Lena's word, so it isn't in there.", see: { rui: "Meet Monday at 9" } },
         { m: "web>db:Save \"Meet Monday at 9\"", c: "The server replaces the stored text with Rui's.", see: { server: "Meet Monday at 9" } },
         { m: "lena!x:My \"on\" is gone", c: "Lena's word is lost, and nobody gets an error message." }],
-      why: "This is called a <b>lost update</b>: two people save at the same time, and the second save deletes the first one's work.",
+      why: "This is called a <b>lost update</b>: two people save at the same time (their edits are <b>concurrent</b>), and the second save deletes the first one's work.",
       tell: "If each client saves the whole document, the last write wins and concurrent edits are lost. So clients should send edits, not documents.",
       m: ["Edits that survived", "1 of 2"] },
     { t: "Send the edit, not the whole text", step: 1, on: ["doc"], off: ["web"],
@@ -182,7 +182,7 @@ CASE({
     { t: "One server for each document", step: 3, on: ["who"],
       say: "In step 2, one server gave out the version numbers. But a large system has many servers. If Lena were on server 7 and Rui on server 12, both could give out version 45 for different edits. So each document belongs to exactly <b>one</b> server at a time. A small list, the <b>directory</b>, says which one.",
       go: HOME,
-      why: "One server sees all edits of this document, so it can put them in order without asking anyone. Other documents are on other servers, so the system can still grow.",
+      why: "One server sees all edits of this document, so it can put them in order without asking anyone. Other documents are on other servers, so the system can still grow. Splitting the data over servers like this is called <b>sharding</b>.",
       tell: "I shard by document. Each document has a single owner that orders its edits, and a directory maps documents to owners. An epoch number protects against two owners.",
       m: ["Servers that order this document's edits", "1"] },
     { t: "When is it really saved?", step: 4, on: ["log", "full"], off: ["db"],
@@ -192,7 +192,7 @@ CASE({
       tell: "Edits go to an append-only log. I confirm a write when two of three replicas have it. Snapshots every 500 edits keep loading fast.",
       m: ["Edits to apply when opening", "at most 500"] },
     { t: "Showing where other people are", step: 5, on: ["here"],
-      say: "Lena wants to see where Rui is in the text. The document now says \"Team: Meet on Monday at 9 in room 4\". A cursor can move 20 times a second, and tomorrow nobody needs to know where it was. So cursor positions are <b>never saved</b>. They're only in the server's memory.",
+      say: "Lena wants to see where Rui is in the text. The document now says \"Team: Meet on Monday at 9 in room 4\". A cursor can move 20 times a second, and tomorrow nobody needs to know where it was. So cursor positions are <b>never saved</b>. They're only in the server's memory. Data that you're allowed to lose like this is called <b>ephemeral</b>.",
       go: CURSOR,
       why: "If the server is busy, it can skip some cursor positions. The next one comes a moment later anyway. It could never do that with an edit.",
       tell: "Cursors are ephemeral data: kept in memory only, sent at a limited rate, and the first thing I drop under load.",
@@ -200,7 +200,7 @@ CASE({
     { t: "Two hours without a network", step: 6, on: ["own"],
       say: "Rui sits on a train and loses his connection. He wants to go on writing. Lena keeps working in the same document. When Rui is back online, both people's work has to be there.",
       go: TRAIN,
-      why: "For the server, two hours offline work just like the half second in step 2. The edits only say \"based on version 45\" and arrive later than usual.",
+      why: "For the server, this is the same situation as in step 2, only with a longer delay. In step 2, Rui's edit was based on version 40 and arrived a moment late. Now his edits are based on version 45 and arrive two hours late.",
       tell: "Offline edits are stored locally with their base version. On reconnect, they're sent as one batch and transformed against everything that happened since.",
       m: ["Words lost", "0"] },
     { t: "Undo takes back only your own edit", on: [],
@@ -221,7 +221,7 @@ CASE({
           fx: "With a lock, only one person can type in a paragraph, so two edits can never meet. It's easy to build, and for a form with separate fields I'd do it. But people in a meeting want to write in the same paragraph. And if Lena goes for a coffee without releasing the lock, Rui waits. You'd also need a rule for when her lock ends." },
         { t: "Send the whole text, and let the server compare the versions", red: ["web", "db"],
           go: ["lena>web:My text: \"Meet on Monday\"", "rui>web:My text: \"Meet Monday at 9\"", "web!:Compares both with the old text", "web>db:Save \"Meet on Monday at 9\"", "web!x:Next time it may have to guess"],
-          fx: "The server compares both texts with the old one, finds out what each person changed, and merges the changes. Programmers use the same idea to merge code (a three-way merge), and it works in this example. But programmers merge a few times a day, not four times a second. Sending the full text for every small edit is a lot of data. And if both change the same word, the server can only guess what each of them did." },
+          fx: "The server compares both texts with the old one, finds out what each person changed, and merges the changes. It's called a three-way merge, because it uses three texts: the old one and the two new ones. Programmers merge code this way, and it works in this example. But programmers merge a few times a day, not four times a second. Sending the full text for every small edit is a lot of data. And if both change the same word, the server can only guess what each of them did." },
         { t: "Send only the edits. One server orders them and adjusts their positions", best: true,
           go: OT,
           fx: "Each edit says what to insert, at which position, and based on which version. The server adjusts the position for everything saved since that version, so 11 becomes 14. If both insert at exactly the same position, a fixed rule decides: the edit that was saved first comes first. The browsers use the same rules for their own unconfirmed edits, so everybody ends up with the same text. This is <b>operational transformation</b>, or OT." }
@@ -287,12 +287,12 @@ CASE({
           fx: "That's much less work for the disk, and usually it goes well. But if the server crashes between two saves, up to 30 seconds of typing are lost. You could show \"Saved\" only after each real save. Then somebody who wants to close the laptop has to wait up to 30 seconds for it." },
         { t: "Add each edit to a log, and store the full text now and then", best: true,
           go: SAVE,
-          fx: "An edit takes only 100 bytes, and adding to the end of a file is the fastest thing a disk can do. The server first saves the edit and then sends it to the others. That still fits into our half second: up to 250 ms waiting in Lena's browser until the next edit is sent, 50 ms to the server, about 20 ms to save, and 50 ms to Rui. That's 370 ms. Every 500 edits, a helper builds a new snapshot. If it fails, nothing is lost, because it can be built again from the log." }
+          fx: "An edit takes only 100 bytes, and adding to the end of a file is the fastest thing a disk can do. The server first saves the edit and then sends it to the others. We promised that others see an edit within half a second, and this fits: Lena's browser collects characters for up to 250 ms, because it sends at most four edits per second. Then 50 ms to the server, about 20 ms until two of three machines have written it, and 50 ms to Rui. That's 370 ms. Every 500 edits, a helper builds a new snapshot. If it fails, nothing is lost, because it can be built again from the log." }
       ],
       beats: [
         "An edit is tiny and the document is large. I also need to know later who changed what.",
         "I'd use an append-only log. An edit counts as saved when two of three replicas have it. Every 500 edits, I store a snapshot of the full text, so opening a document stays fast.",
-        "The log is about a hundred times larger than the text. So after a month, I'd combine old edits and keep only one version per minute.",
+        "An edit takes about 100 bytes but often holds one character, so the log is up to a hundred times larger than the text. After a month, I'd combine old edits and keep only one version per minute.",
         "If only one person edited each document and nobody needed old versions, I'd simply store the full text when it's closed."
       ] },
 
@@ -383,7 +383,7 @@ CASE({
       ask: "At 10 o'clock, the boss shares a document with 20,000 employees. Three people are still typing in it, and every edit has to reach everybody. What breaks, and what do you change?",
       a: ["<b>What breaks:</b> three people make only about 12 edits per second. But 12 times 20,000 is 240,000 messages per second, all from one server. It also has to send the full text 20,000 times at 10 o'clock. The server that decides the order has no time left for its real job.",
           "<b>The fix:</b> give people who only read their own servers, called <b>read replicas</b> or relays. Each relay gets every edit once from the document server and passes it on to 2,000 readers. So ten relays are enough. The document server now only talks to the three writers and ten relays.",
-          "<b>What gets worse:</b> readers get new edits once per second instead of within half a second. The first full text comes from a cache, together with its version number, and the reader then gets the edits after it. Above 100 people, we don't show cursors. If a reader starts typing, their connection moves to the document server. At most 100 people can write at once, as we promised, so number 101 has to wait."],
+          "<b>What gets worse:</b> readers get new edits once per second instead of within half a second. The first full text comes from a cache, a fast memory that holds a ready copy, together with its version number, and the reader then gets the edits after it. Above 100 people, we don't show cursors. If a reader starts typing, their connection moves to the document server. At most 100 people can write at once, as we promised, so number 101 has to wait."],
       line: "One server decides the order. Many servers can pass it on." },
     { id: "apart", t: "Lena and Rui see different texts, and nobody notices", red: ["lena", "rui"],
       go: [{ m: "doc>lena:Version 500: a list with bold text", c: "Lena gets version 500, a list with bold text." }, { m: "doc>rui:Version 500: a list with bold text", c: "Rui gets exactly the same edit." }, { m: "lena!:Adjusts it wrongly by 1 position", c: "Lena's browser has a new program version with a bug. It adjusts the position by one too many." }, { m: "rui!:Adjusts it correctly", c: "Rui's browser does it correctly. From now on, they see different texts." },
