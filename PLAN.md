@@ -40,7 +40,7 @@ Order: distributed queue first, on its own. Then
 5. airline booking, document extraction, deep research agent, coding assistant, refunds agent
 6. long-term memory, safe agent platform, code sandbox, and a look at the 29 basics
 
-Done so far: Google Docs.
+Done so far: Google Docs, distributed queue.
 
 ## The map
 
