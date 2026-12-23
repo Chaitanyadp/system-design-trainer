@@ -8,7 +8,7 @@ const START = "rag"; // suggested first case
 
 let C = null, S = null, stage = null; // open case, what you've done in it, its live diagram
 let U = { page: "home", id: "", st: "", speed: 1, voice: false, hear: false, len: 15 }; // this visit only
-const fresh = () => ({ k: 0, b: 0, scene: 0, part: null, gone: false, playing: false, paused: false, loop: 0, seen: {}, card: null, flip: false, open: {}, fb: {}, busy: {}, ctl: {}, mock: null, chat: [], err: "" });
+const fresh = () => ({ k: 0, b: 0, scene: 0, part: null, gone: false, playing: false, paused: false, ended: false, loop: 0, seen: {}, card: null, flip: false, open: {}, fb: {}, busy: {}, ctl: {}, mock: null, chat: [], err: "" });
 
 /* ---------- cases load when you open them ---------- */
 const waits = {};
@@ -152,7 +152,7 @@ const V = {
 const caps = w => (w.go || []).map(g => g?.c).filter(Boolean), plain = h => h.replace(/<[^>]*>/g, "");
 const have = (at, was) => { const e = $("#have"); if (!e) return; e.hidden = !at; if (at) e.innerHTML = Object.keys(at).map(k => `<div class="${was && was[k] !== at[k] ? "new" : ""}"><dt>${C.has[k]}</dt><dd>${at[k]}</dd></div>`).join(""); };
 function follow(w) {
-  const all = caps(w), cap = $("#now"); let at = w.at; have(at); if (cap) { cap.hidden = !all.length; cap.textContent = all.length ? "Press Play, or press the step again, to see the messages one by one." : ""; }
+  const all = caps(w), cap = $("#now"); let at = w.at; have(at); if (cap) { cap.hidden = !all.length; cap.textContent = all.length ? "Press Play to see the messages one by one." : ""; }
   stage.on = (g, done) => { const i = all.indexOf(g?.c); if (i < 0) return;
     if (!done) { if (cap) cap.innerHTML = `<b>${i + 1}</b> ${g.c}`; $("#how")?.querySelectorAll("li").forEach((l, j) => l.classList.toggle("on", i === j)); }
     else { if (g.see && at) { const was = at; at = { ...at, ...g.see }; have(at, was); } if (i === all.length - 1) $("#how li.on")?.classList.remove("on"); } };
@@ -213,7 +213,7 @@ function paintBreak(run) { const b = C.breaks[U.b]; stage.show({ bad: b.red, cut
 /* ---------- the walkthrough player ---------- */
 function controls() {
   const p = $("#play"); if (!p) return;
-  p.textContent = U.playing && !U.paused ? "Pause" : U.paused ? "Resume" : U.scene === C.watch.length - 1 && S.watched >= C.watch.length ? "Play again" : "Play";
+  p.textContent = U.playing && !U.paused ? "Pause" : U.paused ? "Resume" : U.ended ? "Play again" : "Play";
   keep(() => { $("#chap").innerHTML = C.watch.map((s, i) => `<li><button data-act="scene" data-v="${i}"${i === U.scene && !U.part ? ' aria-current="step"' : ""}${i < S.watched ? ' class="was"' : ""}><i>${i + 1}</i>${s.t}</button></li>`).join(""); });
   $("#prev").disabled = U.scene === 0; $("#next").disabled = U.scene === C.watch.length - 1;
 }
@@ -225,24 +225,32 @@ function unsaid(e) {
 }
 AI.onTts = t => t.onState?.(({ state }) => { U.talking = state !== "idle"; const b = $("#hush"); if (b) b.hidden = !U.talking; });
 async function runFrom(auto) {
-  const me = ++U.loop; Object.assign(U, { playing: auto, paused: false, part: null, gone: false }); stage.stop(); stage.clock.resume(); stage.clock.speed = U.speed;
+  const me = ++U.loop; Object.assign(U, { playing: auto, paused: false, ended: false, part: null, gone: false }); stage.stop(); stage.clock.resume(); stage.clock.speed = U.speed;
   for (;;) {
     const w = C.watch[U.scene]; paintWatch(); side(); controls();
-    const long = caps(w).length > 0, time = t => plain(t).split(" ").length / 3.1 * 1000, text = plain([w.say, ...caps(w), w.why || ""].join(" ")).slice(0, 1900); let read = time(w.say), t0 = performance.now();
+    const long = caps(w).length > 0, time = t => plain(t).split(" ").length / 3.1 * 1000, text = plain([w.say, ...caps(w), w.why || ""].join(" ")).slice(0, 1900); let read = time(w.say), t0 = stage.clock.time;
     const spoken = U.voice && AI.tts ? AI.tts.speak(text, { rate: Math.min(1.5, U.speed), language: "en" }).then(() => "said", unsaid) : "silent";
-    if (long && auto && spoken === "silent") { await stage.clock.during(read); if (me !== U.loop) return; }
-    let ok = await stage.run(w.go); if (me !== U.loop) return; if (long) { read = time((w.why || "") + " " + (w.tell || "")); t0 = performance.now(); }
+    // Movement starts right away, and the time for reading the step comes after it
+    if (long && auto && spoken === "silent") { await stage.clock.during(500); if (me !== U.loop) return; }
+    let ok = await stage.run(w.go); if (me !== U.loop) return; if (long) { read = time([w.say, w.why || "", w.tell || ""].join(" ")); t0 = stage.clock.time; }
     const how = await spoken; if (me !== U.loop) return;
-    if (how === "stop") U.playing = false; else if (how === "silent" && U.playing) ok = await stage.clock.during(Math.max(900, read - (performance.now() - t0) * U.speed));
+    if (how === "stop") U.playing = false; else if (how === "silent" && U.playing) ok = await stage.clock.during(Math.max(900, read - (stage.clock.time - t0)));
     if (me !== U.loop || !ok) return;
     if (S.watched <= U.scene) { S.watched = U.scene + 1; Store.save(C.id); }
     if (U.playing && U.scene < C.watch.length - 1) { await stage.clock.during(350); if (me !== U.loop) return; U.scene++; continue; }
-    U.playing = false; controls(); return;
+    U.ended = U.playing && U.scene === C.watch.length - 1; U.playing = false; controls(); return;
   }
 }
-function toScene(i) { const auto = U.playing && !U.paused; hush(); U.scene = Math.max(0, Math.min(C.watch.length - 1, i)); runFrom(auto); }
+// Another step plays by itself only while the walkthrough is playing. Otherwise it stands still until Play is pressed
+function toScene(i) {
+  const auto = U.playing && !U.paused; U.scene = Math.max(0, Math.min(C.watch.length - 1, i));
+  if (auto) { hush(); return runFrom(true); }
+  halt(); Object.assign(U, { ended: false, part: null, gone: false });
+  if (U.scene === C.watch.length - 1 && S.watched === U.scene) { S.watched++; Store.save(C.id); } // reached the end by hand
+  paintWatch(); side(); controls();
+}
 function pause(on) { U.paused = on; if (on) { stage.clock.pause(); AI.tts?.pause().catch(() => {}); } else { stage.clock.resume(); AI.tts?.resume().catch(() => {}); } controls(); }
-function halt() { Basics.stop(); U.loop++; U.playing = U.paused = false; if (stage) { stage.stop(); stage.clock.resume(); } hush(); }
+function halt() { Basics.stop(); U.loop++; U.playing = U.paused = U.ended = false; if (stage) { stage.stop(); stage.clock.resume(); } hush(); }
 
 /* ---------- dark or light: your choice is kept, until then the device decides ---------- */
 const dark = () => { const t = document.documentElement.dataset.theme; return t ? t === "dark" : matchMedia("(prefers-color-scheme:dark)").matches; };
@@ -333,7 +341,7 @@ function speakTo(id) {
 // On a narrow screen the picture may be out of view when you press something below it
 const toStage = () => { const b = $(".stagebox"), r = b?.getBoundingClientRect(); if (r && (r.top < 50 || r.top > innerHeight * .5)) b.scrollIntoView({ block: "start", behavior: still ? "auto" : "smooth" }); };
 const ACT = {
-  play() { if (U.playing) pause(!U.paused); else { if (U.scene === C.watch.length - 1 && S.watched >= C.watch.length) U.scene = 0; runFrom(true); } },
+  play() { if (U.playing) pause(!U.paused); else { if (U.ended) U.scene = 0; runFrom(true); } },
   step(v) { if (v > 0 && S.watched === U.scene) { S.watched++; Store.save(C.id); } toScene(U.scene + +v); }, scene(v) { toScene(+v); toStage(); },
   voice() { U.voice = !U.voice; const b = $("#voice"); b.setAttribute("aria-pressed", U.voice); b.textContent = U.voice ? "Reading aloud" : "Read aloud"; if (!U.voice) hush(); else runFrom(true); },
   part(v) { if (U.playing || U.paused) halt(); else stage.stop(); U.part = v; U.gone = false; paintWatch(); side(); controls(); },

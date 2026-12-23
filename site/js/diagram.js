@@ -118,8 +118,8 @@ function draw(C, o) {
 /* ---------- a clock that can be paused, sped up or cancelled. Moved by hand, it gives a still picture of any moment ---------- */
 function Clock(byHand) {
   let gen = 0, run = true, last = 0, raf = 0;
-  const jobs = new Set(), me = { speed: 1 };
-  const frame = now => { const dt = Math.min(60, now - last) * (run ? me.speed : 0); last = now; for (const j of [...jobs]) j(dt); raf = jobs.size ? requestAnimationFrame(frame) : 0; };
+  const jobs = new Set(), me = { speed: 1, time: 0 }; // time: how much of its own time has passed. It stands still on pause
+  const frame = now => { const dt = Math.min(60, now - last) * (run ? me.speed : 0); last = now; me.time += dt; for (const j of [...jobs]) j(dt); raf = jobs.size ? requestAnimationFrame(frame) : 0; };
   me.during = (ms, f) => new Promise(done => {
     const g = gen; let t = 0;
     const job = dt => { if (g !== gen) { jobs.delete(job); return done(false); } t += dt; f?.(Math.min(1, t / ms)); if (t >= ms) { jobs.delete(job); done(true); } };
