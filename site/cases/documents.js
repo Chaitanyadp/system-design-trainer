@@ -164,7 +164,8 @@ CASE({
         "I'd give a vision model the picture of the page and one form for all suppliers. If the PDF contains text, that goes in, too.",
         "It costs more than a template. And it can be wrong in a new way: the value looks fine, but it's from the wrong line. So I can't use anything without checking it.",
         "For a handful of forms that never change, such as a tax form, I'd use templates."
-      ] },
+      ],
+      real: { t: "Uber reads invoices from thousands of suppliers in more than 25 languages. Rules for each new layout didn't scale there, so now a model reads them.", u: "https://www.uber.com/us/en/blog/advancing-invoice-document-processing-using-genai/" } },
 
     { id: "form", short: "Allow an empty value", touch: ["reader", "llm"],
       ask: "Huber's invoice has no due date. Your form has a field for it. What should the model do?",
@@ -284,7 +285,8 @@ CASE({
         "I'd show one doubtful value and its spot on the page, the most expensive ones first. After the answer, all checks run again, because people make mistakes as well.",
         "Someone who presses yes a thousand times stops looking. So one in 50 questions is one where I know the answer, and I can see who's getting tired. And at night nobody checks, so these 40 can wait until the morning.",
         "If a mistake could hurt somebody, such as a dose on a prescription, two people would look, and neither would see the other's answer."
-      ] }
+      ],
+      real: { t: "At Uber, people check the values in a view that shows the PDF next to them. Handling an invoice takes 70% less time on average than before, and costs 25 to 30% less.", u: "https://www.uber.com/us/en/blog/advancing-invoice-document-processing-using-genai/" } }
   ],
 
   /* ---------- 4. Break ---------- */
@@ -323,7 +325,8 @@ CASE({
   pushes: [
     { id: "measure", q: "You say that 4 in 1,000 are wrong. How do you know?",
       weak: "From the values that people correct.",
-      strong: "Those are the ones we caught. I need the ones that nobody has seen. So every working day I pick 200 at random from those that went through, and a person reads them without seeing our result. After three weeks that's 3,000, and I'd expect about 12 mistakes. That's still rough: the truth can be anywhere between 2 and 7 in 1,000. So I can't prove that we keep to 5 until I've looked at more. And every mistake I find goes into the test set, together with the page." },
+      strong: "Those are the ones we caught. I need the ones that nobody has seen. So every working day I pick 200 at random from those that went through, and a person reads them without seeing our result. After three weeks that's 3,000, and I'd expect about 12 mistakes. That's still rough: the truth can be anywhere between 2 and 7 in 1,000. So I can't prove that we keep to 5 until I've looked at more. And every mistake I find goes into the test set, together with the page.",
+      real: { t: "Uber has published its numbers: 90% accuracy overall. 35% of the invoices reached 99.5%, and 65% more than 80%.", u: "https://www.uber.com/us/en/blog/advancing-invoice-document-processing-using-genai/" } },
     { id: "rows", q: "An invoice has 80 lines, and the model returns 78. Do you notice?",
       weak: "The model would tell us if something was missing.",
       strong: "Usually, because the sum doesn't fit anymore. The difference even helps: if $46.20 is missing, the larger model gets that as a hint. But a line with $0, such as a free sample, leaves no trace in the sum. So I also ask for the number of lines on each page, and many invoices number their lines, so a gap shows. If it still doesn't fit, I'd cut the page into two halves and read each of them, because a short list is read more carefully than a long one." },

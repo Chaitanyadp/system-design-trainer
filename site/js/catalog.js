@@ -10,7 +10,7 @@ window.CATALOG = [
       { id: "notification", name: "Notification system", ready: true },
       { id: "limiter", name: "Rate limiter", ready: true, twists: ["Token rate limiter"] },
       { id: "jobs", name: "Job scheduler", ready: true },
-      { id: "shortener", name: "URL shortener" },
+      { id: "shortener", name: "URL shortener", ready: true },
       { id: "topk", name: "Top-K", twists: ["Game leaderboard"] },
       { id: "autocomplete", name: "Search autocomplete" },
       { id: "crawler", name: "Web crawler", twists: ["News aggregator"] }
@@ -22,22 +22,22 @@ window.CATALOG = [
     ] },
     { id: "files", name: "Files and media", hue: 300, cases: [
       { id: "drive", name: "Google Drive", ready: true },
-      { id: "youtube", name: "YouTube", next: true, twists: ["Spotify"] },
+      { id: "youtube", name: "YouTube", ready: true, twists: ["Spotify"] },
       { id: "s3", name: "Amazon S3" },
       { id: "recs", name: "YouTube recommendations" }
     ] },
     { id: "money", name: "Money and booking", hue: 145, cases: [
       { id: "payments", name: "Payments and ledger", ready: true },
-      { id: "airline", name: "Airline booking", next: true, twists: ["Hotel booking"] },
+      { id: "airline", name: "Airline booking", ready: true, twists: ["Hotel booking"] },
       { id: "shop", name: "E-commerce store" },
       { id: "broker", name: "Stock broker" }
     ] },
     { id: "location", name: "Location", hue: 35, cases: [
-      { id: "uber", name: "Uber" },
+      { id: "uber", name: "Uber", next: true },
       { id: "maps", name: "Google Maps" }
     ] },
     { id: "infra", name: "Infrastructure", hue: 265, cases: [
-      { id: "queue", name: "Distributed queue" },
+      { id: "queue", name: "Distributed queue", next: true },
       { id: "monitoring", name: "Monitoring system" }
     ] }
   ] },
@@ -45,21 +45,21 @@ window.CATALOG = [
     { id: "knowledge", name: "Knowledge", hue: 190, cases: [
       { id: "rag", name: "Enterprise RAG assistant", ready: true, twists: ["Internal search with permissions", "Hospital records assistant"] },
       { id: "documents", name: "Document extraction", ready: true },
-      { id: "memory", name: "Long-term memory" }
+      { id: "memory", name: "Long-term memory", next: true }
     ] },
     { id: "agents", name: "Agents", hue: 350, cases: [
       { id: "refunds", name: "Refunds agent", ready: true, twists: ["Multi-agent support"] },
       { id: "evals", name: "Agent evaluation", ready: true },
       { id: "coding", name: "Coding assistant", ready: true, twists: ["Code review agent", "Code explorer"] },
-      { id: "platform", name: "Safe agent platform", twists: ["Multi-agent workflow"] },
-      { id: "research", name: "Deep research agent", next: true },
-      { id: "sandbox", name: "Code sandbox" },
+      { id: "platform", name: "Safe agent platform", next: true, twists: ["Multi-agent workflow"] },
+      { id: "research", name: "Deep research agent", ready: true },
+      { id: "sandbox", name: "Code sandbox", next: true },
       { id: "spam", name: "Spam review", twists: ["Ticket triage"] }
     ] },
     { id: "products", name: "LLM products", hue: 115, cases: [
       { id: "chatgpt", name: "ChatGPT-style chat", ready: true, twists: ["Conversation storage", "Prompt playground"] },
       { id: "gateway", name: "LLM gateway", ready: true, twists: ["MCP tool gateway"] },
-      { id: "voice", name: "Voice agent" }
+      { id: "voice", name: "Voice agent", ready: true }
     ] },
     { id: "compute", name: "AI infrastructure", hue: 60, cases: [
       { id: "serving", name: "Inference serving", ready: true, twists: ["Request batching"] },
@@ -74,42 +74,42 @@ window.CATALOG = [
 // The basics: one short animation for each, in basics/<file>.js. cases: where a finished case uses it. later: the case it will be needed for.
 window.BASICS = [
   { group: "Handle the load", hue: 240, file: "load", items: [
-    { id: "queue", name: "Queue", line: "Keeps work until somebody has time for it.", cases: ["notification", "jobs", "chat", "feed", "rag", "documents", "evals"] },
+    { id: "queue", name: "Queue", line: "Keeps work until somebody has time for it.", cases: ["notification", "jobs", "chat", "feed", "rag", "documents", "evals", "youtube"] },
     { id: "balancer", name: "Load balancer", line: "Spreads requests over several servers, and leaves out the broken ones.", cases: ["limiter", "serving"] },
-    { id: "backpressure", name: "Backpressure", line: "Tells the sender to slow down before the receiver breaks.", cases: ["limiter", "serving", "chatgpt", "evals", "gateway"] },
-    { id: "cache", name: "Cache", line: "Keeps the answer to a question that many people ask.", cases: ["feed", "notification"] },
-    { id: "flight", name: "Single flight", line: "When many want the same thing at once, only one goes and gets it.", cases: [], later: "URL shortener" },
-    { id: "little", name: "How many at once", line: "How many come in a second, times how long each one stays.", cases: ["notification", "jobs", "chatgpt", "serving", "limiter", "gateway"] },
-    { id: "push", name: "Open connection", line: "The server speaks first, so nobody has to keep asking.", cases: ["chat", "chatgpt", "drive"] }
+    { id: "backpressure", name: "Backpressure", line: "Tells the sender to slow down before the receiver breaks.", cases: ["limiter", "serving", "chatgpt", "evals", "gateway", "airline"] },
+    { id: "cache", name: "Cache", line: "Keeps the answer to a question that many people ask.", cases: ["feed", "notification", "shortener", "youtube"] },
+    { id: "flight", name: "Single flight", line: "When many want the same thing at once, only one goes and gets it.", cases: ["shortener", "youtube", "gateway"] },
+    { id: "little", name: "How many at once", line: "How many come in a second, times how long each one stays.", cases: ["notification", "jobs", "chatgpt", "serving", "limiter", "gateway", "voice"] },
+    { id: "push", name: "Open connection", line: "The server speaks first, so nobody has to keep asking.", cases: ["chat", "chatgpt", "drive", "voice"] }
   ] },
   { group: "Store and find", hue: 190, file: "data", items: [
-    { id: "index", name: "Index", line: "Finds one row without looking at all of them.", cases: ["jobs"] },
-    { id: "log", name: "Log with bookmarks", line: "Messages stay in a numbered list, and each reader remembers how far it has got.", cases: ["chat", "drive", "chatgpt", "notification"] },
-    { id: "replica", name: "Read copies", line: "One database takes the changes. Copies answer questions, and one takes over when it fails.", cases: ["chatgpt", "payments", "jobs", "drive"] },
-    { id: "shard", name: "Sharding", line: "Splits the data over several machines by a key.", cases: ["chat", "drive", "chatgpt", "payments", "limiter", "jobs"] },
-    { id: "ring", name: "Consistent hashing", line: "When a server joins, only a few keys have to move.", cases: ["chat"] },
-    { id: "bloom", name: "Bloom filter", line: "Says 'surely not' or 'perhaps' without looking anything up.", cases: ["feed"] }
+    { id: "index", name: "Index", line: "Finds one row without looking at all of them.", cases: ["jobs", "airline"] },
+    { id: "log", name: "Log with bookmarks", line: "Messages stay in a numbered list, and each reader remembers how far it has got.", cases: ["chat", "drive", "chatgpt", "notification", "youtube", "shortener"] },
+    { id: "replica", name: "Read copies", line: "One database takes the changes. Copies answer questions, and one takes over when it fails.", cases: ["chatgpt", "payments", "jobs", "drive", "airline"] },
+    { id: "shard", name: "Sharding", line: "Splits the data over several machines by a key.", cases: ["chat", "drive", "chatgpt", "payments", "limiter", "jobs", "shortener"] },
+    { id: "ring", name: "Consistent hashing", line: "When a server joins, only a few keys have to move.", cases: ["chat", "shortener"] },
+    { id: "bloom", name: "Bloom filter", line: "Says 'surely not' or 'perhaps' without looking anything up.", cases: ["feed", "shortener"] }
   ] },
   { group: "Survive failures", hue: 35, file: "failures", items: [
     { id: "retry", name: "Random waits", line: "Try again later, but not all at the same moment.", cases: ["notification", "chat", "limiter", "chatgpt", "drive", "gateway"] },
-    { id: "idem", name: "Idempotency key", line: "Asking twice has the same effect as asking once.", cases: ["payments", "refunds", "notification", "jobs", "chat"] },
-    { id: "breaker", name: "Circuit breaker", line: "Stops calling something that's down, so it can't take you down, too.", cases: ["notification", "limiter", "feed", "payments", "gateway"] },
-    { id: "outbox", name: "Outbox", line: "Saves the message together with the data, so neither is ever there alone.", cases: ["notification", "jobs", "feed", "payments", "chat", "documents"] },
-    { id: "wal", name: "Write-ahead log", line: "First write down what you're going to do. Then do it.", cases: ["payments"] }
+    { id: "idem", name: "Idempotency key", line: "Asking twice has the same effect as asking once.", cases: ["payments", "refunds", "notification", "jobs", "chat", "airline", "voice"] },
+    { id: "breaker", name: "Circuit breaker", line: "Stops calling something that's down, so it can't take you down, too.", cases: ["notification", "limiter", "feed", "payments", "gateway", "voice"] },
+    { id: "outbox", name: "Outbox", line: "Saves the message together with the data, so neither is ever there alone.", cases: ["notification", "jobs", "feed", "payments", "chat", "documents", "airline"] },
+    { id: "wal", name: "Write-ahead log", line: "First write down what you're going to do. Then do it.", cases: ["payments", "airline"] }
   ] },
   { group: "Keep one truth", hue: 300, file: "truth", items: [
-    { id: "version", name: "Version check", line: "Save only if nobody was faster.", cases: ["drive"] },
-    { id: "lease", name: "Lease with a number", line: "A job belongs to one worker for a limited time, and late results are refused.", cases: ["jobs", "chatgpt", "coding"] },
+    { id: "version", name: "Version check", line: "Save only if nobody was faster.", cases: ["drive", "airline"] },
+    { id: "lease", name: "Lease with a number", line: "A job belongs to one worker for a limited time, and late results are refused.", cases: ["jobs", "chatgpt", "coding", "airline"] },
     { id: "quorum", name: "Majority vote", line: "More than half have to agree, so there can't be two truths.", cases: [], later: "Distributed queue" }
   ] },
   { group: "Work with language models", hue: 115, file: "models", items: [
-    { id: "testset", name: "Test set", line: "The same questions before and after every change, so you see what got worse.", cases: ["evals", "rag", "coding", "serving", "documents", "gateway"] },
-    { id: "context", name: "Context window", line: "About your task, a model only knows what's in front of it, and that has a limit.", cases: ["coding", "chatgpt"] },
+    { id: "testset", name: "Test set", line: "The same questions before and after every change, so you see what got worse.", cases: ["evals", "rag", "coding", "serving", "documents", "gateway", "research", "voice"] },
+    { id: "context", name: "Context window", line: "About your task, a model only knows what's in front of it, and that has a limit.", cases: ["coding", "chatgpt", "research"] },
     { id: "embed", name: "Embeddings", line: "Turns text into a point, so that similar meanings are close together.", cases: ["rag", "coding"] },
     { id: "chunk", name: "Chunking", line: "Cuts documents into pieces, so a search finds the paragraph and not the book.", cases: ["rag", "coding"] },
     { id: "rerank", name: "Two-step search", line: "First fast and rough, then slow and careful.", cases: ["rag", "feed"] },
-    { id: "reuse", name: "Prompt reuse", line: "The same start of a prompt is only read once.", cases: ["serving", "chatgpt", "coding", "gateway"] },
+    { id: "reuse", name: "Prompt reuse", line: "The same start of a prompt is only read once.", cases: ["serving", "chatgpt", "coding", "gateway", "research"] },
     { id: "gpu", name: "Batching on a GPU", line: "Many answers share each step of the model.", cases: ["serving"] },
-    { id: "loop", name: "Tool loop", line: "The model asks for something, your program does it, and the model looks at the result.", cases: ["refunds", "coding", "evals"] }
+    { id: "loop", name: "Tool loop", line: "The model asks for something, your program does it, and the model looks at the result.", cases: ["refunds", "coding", "evals", "research"] }
   ] }
 ];
