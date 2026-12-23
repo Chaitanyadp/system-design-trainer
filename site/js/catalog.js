@@ -78,7 +78,7 @@ window.BASICS = [
     { id: "balancer", name: "Load balancer", line: "Spreads requests over several servers, and leaves out the broken ones.", cases: ["limiter", "serving"] },
     { id: "backpressure", name: "Backpressure", line: "Tells the sender to slow down before the receiver breaks.", cases: ["limiter", "serving", "chatgpt", "evals", "gateway", "airline"] },
     { id: "cache", name: "Cache", line: "Keeps the answer to a question that many people ask.", cases: ["feed", "notification", "shortener", "youtube"] },
-    { id: "flight", name: "Single flight", line: "When many want the same thing at once, only one goes and gets it.", cases: ["shortener", "youtube", "gateway"] },
+    { id: "flight", name: "Single flight", line: "When many want the same thing at once, only one goes and gets it.", cases: ["shortener", "youtube"] },
     { id: "little", name: "How many at once", line: "How many come in a second, times how long each one stays.", cases: ["notification", "jobs", "chatgpt", "serving", "limiter", "gateway", "voice"] },
     { id: "push", name: "Open connection", line: "The server speaks first, so nobody has to keep asking.", cases: ["chat", "chatgpt", "drive", "voice"] }
   ] },

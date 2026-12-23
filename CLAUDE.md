@@ -33,7 +33,7 @@ They catch missing lines, overlaps, cut-off text and dead buttons. They can't te
 2. Set `ready: true` in `catalog.js`, and move `next` on.
 3. Follow the five steps in `PLAN.md`. The reviewer must not be the writer.
 
-### What reviewers kept finding in the first 13 cases
+### What reviewers kept finding in the first 20 cases
 
 Check these before you hand a case over:
 
@@ -60,6 +60,13 @@ Check these before you hand a case over:
 - A rejection that one small fix beats, such as a queue of its own. Give the reason that's left after the fix.
 - A source that does what the decision above it calls impossible.
 - A percentage without its whole. "Wrong once in a hundred": of which hundred?
+- A factor that's only in a code comment, such as "six times the average on a Monday". Then nobody can work out the number.
+- A number for the wrong thing. If a change carries the number of the call, the second change in the same call counts as a repeat.
+- An end that nobody hears about. When a hold runs out, nothing is written, so a copy never learns that the seat is free.
+- A state that isn't saved. After a restart, "the web is closed" and the money already spent were forgotten.
+- A way out that isn't there at that hour, such as a front desk at night.
+- An output that can carry a secret out, such as a picture or a link in a report.
+- A `gone` text that sends everybody to the few people who are there.
 
 ### The format
 

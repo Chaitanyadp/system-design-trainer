@@ -8,14 +8,14 @@ CASE({
   pick: 5,
   questions: [
     { q: "What do people send?", key: true,
-      a: "Photos, scans and PDFs, 300,000 a day, from 40,000 different suppliers. Most have one or two pages. Some files have 200 pages, with many invoices in them.",
+      a: "Photos, scans and PDFs, with 300,000 invoices a day from 40,000 different suppliers. Most have one or two pages. Some files have 200 pages, with many invoices in them.",
       why: "With 40,000 layouts, you can't describe each one. And one file isn't always one invoice." },
     { q: "Which languages are the invoices in?", key: false,
       a: "English, German and French.",
       why: "It matters for your test examples. The design stays the same." },
     { q: "What has to come out?", key: true,
-      a: "Nine values, such as supplier, number, date, tax, total and bank account, and the lines of the table. Always in the same form.",
-      why: "Another program books what you deliver. So the form is a promise, and an empty value must be allowed." },
+      a: "Nine values: whether it's an invoice or a credit note, the supplier, number, date, due date, tax, total, currency and bank account. And the lines of the table. Always in the same form.",
+      why: "Another program books what you deliver. So the form is a promise, and an empty value must be allowed. With a credit note, the supplier pays something back." },
     { q: "What does a mistake cost?", key: true,
       a: "Money goes to the wrong place. Of the invoices that no person has seen, at most 5 in 1,000 may have a wrong amount or bank account.",
       why: "So the service has to know when it might be wrong. That's harder than reading." },
@@ -47,10 +47,10 @@ CASE({
     out: [
       { f: v => ABOUT(v.docs * v.pages / 86400 * 15), t: "pages a second at the busiest moment" },
       { f: v => ABOUT(v.docs * (100 - v.auto) / 100), t: "invoices a day that need a person" },
-      { f: v => N(Math.ceil(v.docs * (100 - v.auto) / 100 * v.sec / 3600 / 7 - 1e-9)), t: "people for that, on a normal day" }
+      { f: v => N(Math.ceil(v.docs * (100 - v.auto) / 100 * v.sec / 3600 / 7 - 1e-9)), t: "people for that on a normal day, at 7 hours each" }
     ],
     say: v => { const left = v.docs * (100 - v.auto) / 100, p = Math.ceil(left * v.sec / 3600 / 7 - 1e-9);
-      return `${N(v.docs)} invoices a day with ${v.pages === 1 ? "one page" : v.pages + " pages"} each are ${ABOUT(v.docs * v.pages)} pages. At the busiest moment of the month that's about ${ABOUT(v.docs * v.pages / 86400 * 15)} a second, and machines can do that. But if ${v.auto} of 100 go through by themselves, ${ABOUT(left)} a day still need a person. At ${v.sec} seconds each, that's ${p === 1 ? "one person" : N(p) + " people"} on a normal day${p > 6 ? ", and five times as many at the end of the month" : ""}. ${p > 30 ? "We have 30, so more has to go through by itself, or each check has to be quicker." : "So I'd design around the people, and not around the machines."}`; },
+      return `${N(v.docs)} invoices a day with ${v.pages === 1 ? "one page" : v.pages + " pages"} each are ${ABOUT(v.docs * v.pages)} pages. At the end of the month it's five times as many, and the busiest hour has three times the average. That's about ${ABOUT(v.docs * v.pages / 86400 * 15)} a second, and machines can do that. But if ${v.auto} of 100 go through by themselves, ${ABOUT(left)} a day still need a person. At ${v.sec} seconds each, that's ${p === 1 ? "one person" : N(p) + " people"} on a normal day${p > 6 ? ", and five times as many at the end of the month" : ""}. ${p > 6 ? "We have 30. So I'd design around the people: more has to go through by itself, or each check has to be quicker." : "So our 30 are enough, even at the end of the month."}`; },
     more: v => [
       `A model needs about 8 seconds for a page. So at the busiest moment, ${ABOUT(v.docs * v.pages / 86400 * 15 * 8)} calls are open at the same time. The provider has to allow that.`,
       `At example prices, a small model costs a tenth of a cent for a page, and a large one 1.2 cents. For all pages of a normal day, that's $${ABOUT(v.docs * v.pages * 0.001)} or $${ABOUT(v.docs * v.pages * 0.012)}.`
@@ -76,7 +76,8 @@ CASE({
     ["nadia", "api"], ["api", "files"], ["api", "reader", { to: 2 }], ["reader", "book", { to: 4 }],
     ["reader", "llm"], ["api", "state", { r: "hvh" }], ["state", "q"], ["q", "reader"], ["reader", "state", { r: "hvh" }],
     ["reader", "check"], ["check", "book"], ["check", "known"],
-    ["reader", "big", { r: "hvh" }], ["check", "tom", { r: "hvh" }]
+    ["reader", "big", { r: "hvh" }], ["check", "tom", { r: "hvh" }],
+    ["files", "reader", { r: "under", my: 336, from: 3 }]
   ],
 
   /* ---------- Tap a part ---------- */
@@ -84,9 +85,9 @@ CASE({
     nadia: { job: "Runs a bakery. She takes a photo of an invoice from Huber Flour: number 2231, $1,284.50." },
     api: { job: "Takes the file, saves it, and notes what has to be done with it. Nadia can put her phone away after a second.",
       gone: "Nobody can send anything. What's already here goes on.", hurts: ["nadia"] },
-    files: { job: "Every file, exactly as it came in. If a value is ever doubted, this is the proof.",
-      gone: "Nothing can be read again, and nobody can check a value against the paper.", hurts: ["reader"] },
-    state: { job: "One row for each step: which file, which page, done or not, and the result with the version of the model that read it.",
+    files: { job: "Every file, exactly as it came in. The readers get the pages from here, so the queue never has to carry a file. If a value is ever doubted, this is the proof.",
+      gone: "New photos can't be taken in, and the readers have nothing to read.", hurts: ["api", "reader"] },
+    state: { job: "One row for each step: which file, which page, done or not, and the result with the version of the model that read it. A row that stays open for too long sets off an alarm.",
       gone: "Nobody knows what's done. New files can't be taken in.", hurts: ["api", "q"] },
     q: { job: "Holds the steps that can be done now. It's filled from the saved rows, so it can be rebuilt at any time.",
       gone: "Work stands still. When the queue is back, all open steps are put in again.", hurts: ["reader"] },
@@ -98,8 +99,8 @@ CASE({
       gone: "Those invoices wait, or go to people.", hurts: ["tom"] },
     check: { job: "Tests what has to be true: the lines add up, the tax fits, the bank account is the known one, and the value really stands on the page.",
       gone: "Nobody can tell the good from the bad. So nothing is delivered until it's back.", hurts: ["book"] },
-    known: { job: "What we know about each supplier: name, phone number, bank account, usual tax, and the invoices we've already delivered.",
-      gone: "New accounts and double invoices can't be noticed, so all of them would need a person.", hurts: ["check"] },
+    known: { job: "What we know about each supplier: name, phone number, bank account, usual tax, and the invoices we've already delivered. For a new customer, we copy suppliers and earlier invoices from the bookkeeping program.",
+      gone: "New accounts and double invoices can't be noticed, and 30 people can't look at 300,000 a day. So nothing is delivered until it's back.", hurts: ["check"] },
     tom: { job: "One of 30 people. He sees one doubtful value and the spot on the page where it should be." },
     book: { job: "Belongs to Nadia's company, not to us. It books and pays what we deliver." }
   },
@@ -119,11 +120,11 @@ CASE({
       say: "For each value the model also says where on the page it stands. And it may say 'not on the page'. Huber's invoice has no due date, so that one stays empty.",
       m: ["Values it had to make up", "0"] },
     { t: "One step at a time", on: ["state", "q"],
-      go: ["nadia>api:a photo of 2231", "api>files:the photo", "api>state:2231, page 1: to read", "state>q:read page 1", "q>reader:read page 1", "reader>state:page 1: done"],
-      say: "The photo is saved, and with it a row that says what's still to do. The queue is filled from those rows. If a reader dies, another one repeats only the step that was open.",
+      go: ["nadia>api:a photo of 2231", "api>files:the photo", "api>state:new photo: to read", "api>nadia:received", "state>q:read page 1", "q>reader:read page 1", "files>reader:the photo", "reader>state:page 1: done"],
+      say: "The photo is saved, and then a row that says what's still to do. Only then does Nadia see 'received'. The queue is filled from those rows. If a reader dies, another one repeats only the step that was open.",
       m: ["Repeated after a crash", "1 step"] },
     { t: "37 invoices in one file", on: [],
-      go: ["q>reader:a file with 200 pages", "reader>llm:where does one begin?", "llm>reader:37 invoices", "reader>state:37 invoices, 200 steps"],
+      go: ["q>reader:find the invoices", "files>reader:all 200 pages", "reader>llm:where does one begin?", "llm>reader:37 invoices", "reader>state:37 invoices, 200 steps"],
       say: "An accountant sends one PDF with 200 pages. First, small pictures of the pages show where each invoice begins. Then all 37 are read side by side, and the pages of each one in order.",
       m: ["Invoices in this file", "37"] },
     { t: "It has to add up", on: ["check", "known"],
@@ -135,12 +136,12 @@ CASE({
       say: "Only now the larger model gets the page, with a note on what doesn't fit. It finds $1,284.50. That's the sum of the lines plus 19% tax, so the invoice passes.",
       m: ["Pages for the larger model", "15 of 100"] },
     { t: "Tom looks at one number", on: ["tom"],
-      go: ["check>tom:is this a 4 or a 9?", "tom>check:a 4", "check!:now it adds up"],
-      say: "Another photo has a coffee stain on the total, and both models failed. Tom doesn't type in the invoice. He sees the one spot on the page, presses 4, and the next question comes.",
+      go: ["check>tom:is this a 4 or a 9?", "tom>check:a 4", "check!:checks run once more"],
+      say: "Another photo has a coffee stain on the invoice number, and both models failed. With a total, the sums would show which digit fits. Here there's no sum, so Tom gets to see that spot. He presses 4, and the next question comes.",
       m: ["Time that Tom needs", "10 seconds"] },
     { t: "Delivered once", on: [],
-      go: ["check>known:2231 from Huber, new?", "known>check:new, account is known", "check>book:2231, all values", "book>check:got it"],
-      say: "Before 2231 is delivered, one last question: have we had this invoice before? It's new, and the bank account is the one we know. Four minutes after the photo, it's in Nadia's books.",
+      go: ["check>known:add 2231, if it's new", "known>check:new, account is known", "check>book:2231, all values", "book>check:got it"],
+      say: "Before 2231 is sent, it's written on a list where each invoice fits only once. It's new, and the bank account is the one we know. With two reads of eight seconds each and a little waiting, it's in Nadia's books within a minute.",
       m: ["Without a person", "960 of 1,000"] }
   ],
 
@@ -151,10 +152,10 @@ CASE({
       opts: [
         { t: "A template for each supplier, with the place of each value", red: ["reader"],
           go: ["api>reader:Huber: total, bottom right", "reader!x:a phone number"],
-          fx: "Exact, cheap, and never makes anything up. For five forms that never change, I'd do it. But here there are 40,000 suppliers. Each new design breaks one template, and photos are crooked." },
+          fx: "Exact, cheap, and never makes anything up. For five layouts that never change, I'd do it. But here there are 40,000 suppliers. Each new design breaks one template, and photos are crooked." },
         { t: "Turn the page into text, then search it with rules", red: ["reader"],
           go: ["api>reader:the photo", "reader!:finds 'total' three times", "reader!x:which one is it?"],
-          fx: "Reading the letters works well today. But as plain text, the page loses its layout. 'Total' stands there three times, and the columns of the table run into each other. So you write rules for each layout again." },
+          fx: "Reading the letters works well today. But as plain text, the page loses its layout. 'Total' stands there three times, and the columns of the table run into each other. So you write rules for each layout again. With a language model instead of rules, it works much better. But that model never sees the page, so a digit that the first step misread stays wrong." },
         { t: "A model that sees the page and fills in a form", best: true,
           go: ["api>reader:the photo", "reader>llm:the page, and an empty form", "llm>reader:the filled form"],
           fx: "The model sees the picture, so it knows that a number stands next to 'total' and below a line. If the PDF has real text inside, it gets that as well, so it doesn't have to guess any letters." }
@@ -163,9 +164,9 @@ CASE({
         "The meaning of a number is in its place on the page, and every supplier has another layout.",
         "I'd give a vision model the picture of the page and one form for all suppliers. If the PDF contains text, that goes in, too.",
         "It costs more than a template. And it can be wrong in a new way: the value looks fine, but it's from the wrong line. So I can't use anything without checking it.",
-        "For a handful of forms that never change, such as a tax form, I'd use templates."
+        "For a handful of layouts that never change, such as a tax form, I'd use templates."
       ],
-      real: { t: "Uber reads invoices from thousands of suppliers in more than 25 languages. Rules for each new layout didn't scale there, so now a model reads them.", u: "https://www.uber.com/us/en/blog/advancing-invoice-document-processing-using-genai/" } },
+      real: { t: "Uber reads invoices from thousands of suppliers in more than 25 languages. Rules for each new layout didn't scale there. Now the page is turned into text first, and a language model finds the values in it. So the second option works, too, once a model replaces the rules.", u: "https://www.uber.com/us/en/blog/advancing-invoice-document-processing-using-genai/" } },
 
     { id: "form", short: "Allow an empty value", touch: ["reader", "llm"],
       ask: "Huber's invoice has no due date. Your form has a field for it. What should the model do?",
@@ -183,7 +184,7 @@ CASE({
       beats: [
         "If a field has to be filled, the model fills it, whether the page says so or not.",
         "So I'd force the form, but allow 'not on the page' for every value. And each value comes with its place, so that code and people can look there.",
-        "The answers get longer, and so does the price for a page. And the bookkeeping program has to live with empty values.",
+        "The answers get longer, so each page costs more. And the bookkeeping program has to live with empty values, except for the invoice number and the total. Without those, a person looks.",
         "If the values were never printed on the page, such as 'is this urgent?', a place makes no sense. Then I'd ask for the reason instead."
       ] },
 
@@ -195,15 +196,15 @@ CASE({
           fx: "The simplest way, and she'd see the result at once. For one page it's even nice. But a file with 200 pages takes many minutes, and phones lose the network. And at the end of the month, everyone waits." },
         { t: "One background job for each file, from start to end", red: ["reader"],
           go: ["api>reader:200 pages", "reader!:page 180", "reader!x:restart: page 1 again"],
-          fx: "Much better, and for single photos I'd stop here. But a job that runs for many minutes gets hit by every release and every crash. Then it starts at page 1, and you pay for 180 pages a second time." },
+          fx: "Much better, and for single photos I'd stop here. But after a crash at page 180, it starts at page 1, and you pay for all of them again. You could save each page. But one job still reads them one after the other, and 200 pages at 8 seconds are 27 minutes. We promised ten." },
         { t: "Small steps, and each result is saved before the next one", best: true,
-          go: ["api>state:2231, page 1: to read", "state>q:read page 1", "q>reader:read page 1", "reader>state:page 1: done", "state>q:check 2231"],
-          fx: "Each page is a step with a row of its own. A row is saved together with the upload, and the queue is filled from the open rows. So no step gets lost, and a repeated one finds its result already there." }
+          go: ["api>files:the photo", "api>state:new photo: to read", "api>nadia:received", "state>q:read page 1", "q>reader:read page 1", "files>reader:the photo", "reader>state:page 1: done", "state>q:check 2231"],
+          fx: "Each page is a step with a row of its own. The file is saved first, then its row, and only then does Nadia see 'received'. If something fails before that, her phone sends the photo again. The queue is filled from the open rows. So no step gets lost, and a repeated one finds its result already there." }
       ],
       beats: [
         "The work is slow, costs money for every call, and will be interrupted.",
         "I'd cut it into steps: split the file, read a page, put it together, check, deliver. Each one saves its result in Postgres, and the queue is filled from the rows that are still open.",
-        "That's a lot of small rows. And a step can run twice, if a reader was only slow. So each result is saved under the file, the page and the step, and the second one changes nothing.",
+        "That's a lot of small rows. And a step can run twice, if a reader was only slow. So each result is saved under the file, the page, the step and the model's version, and the second one changes nothing.",
         "For photos with one page, I'd use one background job for everything."
       ] },
 
@@ -215,16 +216,16 @@ CASE({
           fx: "Large models take that much, and nothing is torn apart. But the answer has thousands of values. The longer it gets, the more often something in the middle is left out. And one bad call means all 200 again." },
         { t: "Each page on its own", red: ["reader"],
           go: ["reader>llm:page 14", "llm>reader:20 lines, no column names", "reader!x:whose lines are these?"],
-          fx: "Quick, because all pages can run at the same time. For invoices with one page it's right. But page 14 is the middle of a table. The column names are on page 13, and the total is on page 15." },
+          fx: "Quick, because all pages can run at the same time. For invoices with one page it's right. But page 14 is the middle of a table. The column names are on page 13, and the total is on page 15. If you send the page before along, page 14 is fine, but page 15 still has no column names." },
         { t: "First find where each one begins, then read page by page with a note", best: true,
-          go: ["reader>llm:where does one begin?", "llm>reader:37 invoices", "reader>llm:page 14, note from page 13", "llm>reader:20 lines, sum so far", "reader>state:page 14: done"],
+          go: ["reader>llm:where does one begin?", "llm>reader:37 invoices", "reader>llm:page 14, note from page 13", "llm>reader:20 more lines", "reader>state:page 14, and its note"],
           fx: "The first step only looks at small pictures of all pages, and says where a new invoice starts. Then the 37 run side by side. Inside one, each page gets a note: the columns, and the sum so far." }
       ],
       beats: [
         "A file isn't an invoice, and a page isn't one either.",
         "I'd first split the file into invoices. Then I'd read each one page by page, and hand on a short note with the column names and the sum so far.",
         "Now the pages of one invoice have to wait for each other. And if the split is wrong, everything after it is wrong. So I check that every invoice has exactly one number and one total.",
-        "If people only sent one photo for each invoice, I'd need none of this."
+        "If no invoice had more than two pages, I'd send each one whole in a single call, and save myself the notes."
       ] },
 
     { id: "check", short: "Know when it's wrong",
@@ -238,7 +239,7 @@ CASE({
           fx: "That finds slips, and I'd use it for values that nothing else can test. But it doubles the price. Two looks often fall into the same trap. And if they differ, you still don't know which one is right." },
         { t: "Test what has to be true for every invoice", best: true,
           go: ["reader>check:total: $1,079.41", "check!:lines: $1,079.41", "check!x:and where's the tax?", "check>known:Huber's account?", "known>check:it's the same one"],
-          fx: "The lines have to add up. With the tax printed on the page, they must give the total. A bank account has its own check digits, and we know Huber's. This is plain code. It doesn't ask the model, so it doesn't share its mistakes." }
+          fx: "The lines and the printed tax must add up to the total, give or take two cents. A bank account has check digits, worked out from the other digits, so a wrong one shows. And we know Huber's. A credit note adds up as well, but there the money comes back, so code also looks for that word. It's plain code, so it doesn't share the model's mistakes." }
       ],
       beats: [
         "A model that picks the wrong line is just as sure of itself. So I need a test that doesn't depend on it.",
@@ -258,7 +259,7 @@ CASE({
           fx: "The cheapest calls you can get. But 147 of 1,000 don't pass the checks. That's 44,000 a day. Even if a person needs only ten seconds for each, the end of the month takes 88 people, and you have 30. And a page of the larger model is cheaper than ten seconds of a person." },
         { t: "The small one first. The larger one only gets what fails a check", best: true,
           go: ["reader>llm:page 1", "llm>reader:total: $1,079.41", "reader>check:total: $1,079.41", "check>reader:the total lacks the tax", "reader>big:page 1, and what's wrong", "big>reader:$1,284.50, bottom left"],
-          fx: "853 of 1,000 pass at the first try. The larger model gets the other 147, with a note on what's wrong. 107 of those pass now. So 40 are left for people, and a normal day costs about $1,200, not $5,400." }
+          fx: "The checks stop 97 of the 100 wrong invoices, and 50 right ones as well. So 853 of 1,000 pass at the first try, and the larger model gets the other 147, with a note on what's wrong. 107 of those pass now. So 40 are left for people, and a normal day costs about $1,200, not $5,400." }
       ],
       beats: [
         "Most invoices are easy, and the checks tell me which ones aren't.",
@@ -277,26 +278,26 @@ CASE({
           go: ["check!:Monday: 9,000", "check!:after an update: 45,000", "check!x:the wrong ones aren't in it"],
           fx: "Easy to build, and it's what many start with. But the model decides how much work people have. After an update it can be five times as much. And the invoice with the wrong line isn't in there, because the model was sure of it." },
         { t: "Only the value that failed, next to its spot on the page", best: true,
-          go: ["check>tom:is this a 4 or a 9?", "tom>check:a 4", "check!:now it adds up", "check>book:all values"],
+          go: ["check>tom:is this a 4 or a 9?", "tom>check:a 4", "check!:checks run once more", "check>book:all values"],
           fx: "Tom sees a small part of the picture and one question. That takes ten seconds, not sixty. So a normal day needs 5 people, and the end of the month 24. Large amounts and new bank accounts come first. Then the checks run once more." }
       ],
       beats: [
         "People are the scarcest part, so I'd spend their time where it changes something.",
-        "I'd show one doubtful value and its spot on the page, the most expensive ones first. After the answer, all checks run again, because people make mistakes as well.",
-        "Someone who presses yes a thousand times stops looking. So one in 50 questions is one where I know the answer, and I can see who's getting tired. And at night nobody checks, so these 40 can wait until the morning.",
+        "I'd show one doubtful value and its spot on the page, the most expensive ones first. Then all checks run again, because people make mistakes, too. If they still fail, someone reads the whole page, and lets it through or sends it back.",
+        "Someone who presses yes a thousand times stops looking. So one in 50 questions is one where I know the answer, and I can see who's getting tired. And at night nobody checks, so these 40 wait until the morning, not ten minutes.",
         "If a mistake could hurt somebody, such as a dose on a prescription, two people would look, and neither would see the other's answer."
       ],
-      real: { t: "At Uber, people check the values in a view that shows the PDF next to them. Handling an invoice takes 70% less time on average than before, and costs 25 to 30% less.", u: "https://www.uber.com/us/en/blog/advancing-invoice-document-processing-using-genai/" } }
+      real: { t: "At Uber, people check the values before an invoice is approved, in a view that shows the PDF next to them. So they look at more than Tom does. Handling an invoice takes 70% less time on average than before, and costs 25 to 30% less.", u: "https://www.uber.com/us/en/blog/advancing-invoice-document-processing-using-genai/" } }
   ],
 
   /* ---------- 4. Break ---------- */
   breaks: [
     { id: "month", t: "It's the last day of the month, and the queue is three hours long", red: ["q", "llm"],
-      go: ["state>q:five times as many", "reader>llm:600 calls at once", "llm!x:too many, slow down", "q!x:the oldest waits 3 hours"],
+      go: ["state>q:five times as many", "reader>llm:630 calls at once", "llm!x:too many, slow down", "q!x:the oldest waits 3 hours"],
       ask: "Your readers have time, but the provider doesn't allow more calls. You promised ten minutes. What do you do?",
       a: ["More readers don't help, because the limit is at the provider. So the readers slow down together, and don't keep trying. Nothing is lost, because every open step is a saved row.",
           "Then I decide who goes first. Photos from people come before large files from accountants, who can wait until the evening. And each company gets its turn, so one with 5,000 invoices doesn't block all others.",
-          "I know this day in advance. So I'd agree on a higher limit for it, and have a second provider that has passed the same test set. And I'd tell the accountants 'by tomorrow' instead of promising ten minutes."],
+          "I know this day in advance. So I'd agree on a higher limit for it, and have a second provider ready, tested with the same invoices as the first. And I'd tell the accountants 'by tomorrow' instead of promising ten minutes."],
       line: "Look for the limit first. More workers only help if the workers are the limit." },
     { id: "version", t: "The provider updates the model, and dates change without an error", red: ["llm", "check"],
       go: ["llm>reader:date: 4 March", "reader>check:date: 4 March", "check!:a normal date", "check>book:4 March", "book!x:the page says 3 April"],
@@ -310,14 +311,14 @@ CASE({
       ask: "Nobody can see it on paper, but the text inside the PDF goes to the model. What stops the money?",
       a: ["The check against known suppliers. Huber's account has been the same for two years. A new one never goes through by itself, however well everything else fits.",
           "The picture helps, too. The text inside the PDF says one thing, and the page shows another. If a value is only in the text, and not visible at its place, it doesn't count.",
-          "Tom can't decide this by looking, because a forged invoice looks real. So he asks Huber, at the phone number we already had, and not at the one on the invoice. For a supplier we've never seen, we have no number. There the customer has to confirm the account."],
+          "Tom only sees whether the account was read correctly. A forged invoice looks real, too. So Nadia has to ask Huber, at the phone number we already had, and not at the one on the invoice. When a supplier is new, she confirms the account once. On her first day, all of them would be new, so we start with the suppliers from her bookkeeping program."],
       line: "What's on the page is what somebody claims. For the account, I ask someone who isn't on the page." },
     { id: "twice", t: "The same invoice comes as an e-mail, and again as a photo", red: ["known", "book"],
-      go: ["nadia>api:2231 as a PDF", "check>book:2231, all values", "nadia>api:2231 as a photo", "check>known:2231 from Huber, new?", "known>check:delivered on Monday", "check>tom:the same one again?"],
+      go: ["nadia>api:2231 as a PDF", "check>book:2231, all values", "nadia>api:2231 as a photo", "check>known:add 2231, if it's new", "known>check:delivered on Monday", "check!:same total, so it stops"],
       ask: "The two files have nothing in common, not even one byte. How do you make sure it isn't paid twice?",
-      a: ["Comparing files is useless here. The invoice has to be compared: the same supplier, the same number, for the same customer. That can only exist once, and the database enforces it, so two at the same moment can't both get in.",
-          "If the number was read wrongly in one of them, that rule sees two invoices. So I also look for the same supplier, the same amount and nearly the same date, and have a person look at both.",
-          "The delivery can fail in the middle, too. Then the step runs again, and sees that the entry comes from this same file. So it sends once more, with our own number for this invoice. The bookkeeping program takes each number only once."],
+      a: ["Comparing files is useless here. The invoice has to be compared: the same supplier, number and year, for the same customer. That can only exist once, and the database enforces it, so two at the same moment can't both get in. With the same total, the second one stops here, and Nadia hears why.",
+          "With another total, it may be a corrected invoice. And if one number was read wrongly, that rule sees two invoices. So I also look for the same supplier, the same amount and nearly the same date. In both cases a person compares them, and a corrected one goes out as a correction.",
+          "The delivery can fail in the middle, too. Then the step runs again, and finds an entry for 2231. If it carries the number that we gave this copy, the step sends once more, and the bookkeeping program takes each number only once. The same file isn't proof enough, because it can hold two copies."],
       line: "Two files can be one invoice, just as one file can be 37." }
   ],
 
@@ -326,25 +327,25 @@ CASE({
     { id: "measure", q: "You say that 4 in 1,000 are wrong. How do you know?",
       weak: "From the values that people correct.",
       strong: "Those are the ones we caught. I need the ones that nobody has seen. So every working day I pick 200 at random from those that went through, and a person reads them without seeing our result. After three weeks that's 3,000, and I'd expect about 12 mistakes. That's still rough: the truth can be anywhere between 2 and 7 in 1,000. So I can't prove that we keep to 5 until I've looked at more. And every mistake I find goes into the test set, together with the page.",
-      real: { t: "Uber has published its numbers: 90% accuracy overall. 35% of the invoices reached 99.5%, and 65% more than 80%.", u: "https://www.uber.com/us/en/blog/advancing-invoice-document-processing-using-genai/" } },
+      real: { t: "Uber has published its numbers: 90% accuracy overall. For 35% of the invoices it was 99.5%, and for 65% it was more than 80%. There, people check the values before an invoice is approved. Our 4 in 1,000 is invented, and it's about invoices that nobody looks at.", u: "https://www.uber.com/us/en/blog/advancing-invoice-document-processing-using-genai/" } },
     { id: "rows", q: "An invoice has 80 lines, and the model returns 78. Do you notice?",
       weak: "The model would tell us if something was missing.",
       strong: "Usually, because the sum doesn't fit anymore. The difference even helps: if $46.20 is missing, the larger model gets that as a hint. But a line with $0, such as a free sample, leaves no trace in the sum. So I also ask for the number of lines on each page, and many invoices number their lines, so a gap shows. If it still doesn't fit, I'd cut the page into two halves and read each of them, because a short list is read more carefully than a long one." },
     { id: "photo", q: "One photo in ten is blurred or cut off. What do you do with those?",
       weak: "The larger model can still read most of them.",
-      strong: "Notice it while Nadia still has the paper in her hand. A small program on her phone checks at once: is it sharp, are all four corners there, is it bright enough? If not, it asks for another photo. That costs nothing, and it's better than any model later. If a bad one does arrive, I'd rather say 'I can't read the total' than guess. The dangerous photos are those where a number looks fine but the first digit is cut off. The checks catch that, because the sum doesn't fit." },
-    { id: "learn", q: "People correct 12,000 values a day. What do you do with that?",
+      strong: "Notice it while Nadia still has the paper in her hand. A small program on her phone checks at once: is it sharp, are all four corners there, is it bright enough? If not, it asks for another photo. That costs nothing, and it's better than any model later. If a bad one does arrive, I'd rather say 'I can't read the total' than guess. The dangerous photos are those where a number looks fine but the first digit is cut off. For amounts, the checks catch that, because the sum doesn't fit. An invoice number at the edge of the picture goes to a person." },
+    { id: "learn", q: "People look at 12,000 values a day. What do you do with their answers?",
       weak: "We train the model on them every night.",
-      strong: "I'd use it in three ways, from quick to slow. The next invoice from Huber gets the last few corrected ones as examples, so the same mistake doesn't happen tomorrow. Then I'd look at what goes wrong most often, and write a new check or a clearer form. And a mixed sample goes into the test set. Training a model of my own comes last, and only with corrections that two people agree on, because people press the wrong key, too. If I trained every night, I'd have a new model every morning that nobody has tested." },
+      strong: "I'd use them in three ways, from quick to slow. Nadia's next invoice from Huber gets her last few corrected ones as examples, so the same mistake is less likely tomorrow. Then I'd look at what goes wrong most often, and write a new check or a clearer form. And a mixed sample goes into the test set. Training a model of my own comes last, and only with corrections that two people agree on, because people press the wrong key, too. If I trained every night, I'd have a new model every morning that nobody has tested." },
     { id: "kinds", q: "Next month we also want delivery notes and receipts. What changes?",
       weak: "We build the same thing again for each kind.",
-      strong: "Mostly the edges. A first step says what kind of document it is, and that can also be 'none of these'. Then each kind has a form of its own and its own checks. A receipt has a sum, but a delivery note has no prices, so there I'd compare it with the invoice. The steps, the queue, the two models and Tom's screen stay the same. What takes time is about 200 real examples of each kind with the right answers. I wouldn't switch it on without those, and at first people would look at every one." },
+      strong: "Mostly the edges. A first step says what kind of document it is, and that can also be 'none of these'. Then each kind has a form of its own and its own checks. A receipt has a sum, but a delivery note has no prices, so there I'd compare it with the invoice. The steps, the queue, the two models and Tom's screen stay the same. What takes time is about 200 real examples of each kind with the right answers. I wouldn't switch it on without those. And I'd start with a few customers, so that people can look at every one." },
     { id: "private", q: "These are other companies' bank details and prices. What do you keep, and for how long?",
       weak: "We keep everything, in case we need it again.",
-      strong: "The original files as long as the customer needs them, encrypted, and with a key for each customer. Then a customer who leaves is gone when the key is gone. The results and the steps go with them. No values in the logs, only numbers of invoices. The provider of the model has to agree in writing not to keep or train on our pages. And Tom sees one spot, not the whole invoice. For the test set I need real pages for longer, so I'd ask customers whether I may use theirs." },
+      strong: "The original files as long as the customer needs them, encrypted, and with a key for each customer. Then a customer who leaves is gone when the key is gone. The results and the steps go with them. No values in the logs, only numbers of invoices. The provider of the model has to agree in writing not to keep or train on our pages. And most of the time, Tom sees one spot, not the whole invoice. For the test set I need real pages for longer, so I'd ask customers whether I may use theirs." },
     { id: "own", q: "When would you run a model of your own?",
       weak: "As soon as possible, because the provider is expensive.",
-      strong: "Not for the money at first. We pay about $1,200 a day. A small model on our own GPUs could be cheaper, but somebody has to run it, and the load is five times higher on a few days each month. There are better reasons. The pages may not leave the house, as in a hospital. Or we have so many corrected examples that a small model trained on invoices beats a large general one. I'd test that with the same test set. It could then replace the small model, and the checks and the larger model behind it stay." },
+      strong: "Not for the money. Of our $1,200 a day, the small model is only $450. Our own would need GPUs, somebody to run them, and room for five times the load at the end of the month. There are better reasons. With enough corrected examples, a small model trained on invoices may beat a large general one. I'd test that with the same test set. It then replaces the small model, and the checks and the larger model stay. Or the pages may not leave the house, as in a hospital. Then the larger model has to run there as well." },
     { id: "simple", q: "You have two weeks and two engineers. What do you ship?",
       weak: "The same design, with fewer checks.",
       strong: "FastAPI takes the file and saves it. One Celery job for each file, one good model for everything, and a fixed form where values may be empty. Three checks: the sums, the bank account, and 'have we had this one?'. Postgres for the results. And a simple page where a person sees the picture next to the values, and says yes to each invoice. 30 people can't do that for 300,000 a day, so I'd start with a few customers and about 2,000 invoices a day. After two weeks I'd know which ones could have gone through alone. The small model and the split come after that." }
