@@ -40,7 +40,7 @@ const TICKET = [
 ];
 const ONE = [
   { m: "cache>app:Server 3, you get the ticket", c: "Only one server may fetch the new value." },
-  { m: "cache>app:Others: take the old copy for now", c: "Nobody else runs to the database." },
+  { m: "cache>app:Others: take the old copy for now", c: "A delete only marks a copy old, for one second." },
   { m: "app>db:Server 3 reads the console", c: "One question instead of 250." },
   { m: "app>cache:Keep this. Here's ticket 56", c: "The new copy is in place." }
 ];
@@ -165,7 +165,7 @@ CASE({
     { t: "Ask the memory first", step: 1, on: ["cache"],
       say: "Now the shop asks a <b>cache</b> first: machines that keep copies in memory. The first time, it doesn't have the kettle. So the shop reads the database and leaves a copy. The next thousand visitors get that copy, in half a millisecond.",
       go: [{ m: "mina>app:Show me the red kettle", c: "Mina opens the page." }, ...ASK, { m: "app>mina:The red kettle, $39", c: "She sees the page." }],
-      why: "Each answer is worked out once and used many times.",
+      why: "About 98 of 100 reads now find a copy, so each answer is worked out once and used many times.",
       tell: "This is cache-aside: read the cache, on a miss read the database, then fill the cache.",
       m: ["Reads left for the database", "2 in 100"] },
     { t: "Paul changes the price", step: 2, on: [],
@@ -187,7 +187,7 @@ CASE({
       tell: "The cache hands out a lease on a miss, and a delete cancels it.",
       m: ["Old prices that stay", "0"] },
     { t: "5,000 ask, one goes", step: 5, on: [],
-      say: "A new game console gets 5,000 visits a second. When its key is deleted, 250 of them would run to the database before the first answer is back. Now only <b>one</b> gets a ticket. The others get the old copy for a moment.",
+      say: "A new game console gets 5,000 visits a second. When its key is deleted, 250 of them would run to the database in the 50 milliseconds it needs to answer. Now only <b>one</b> gets a ticket. The others get the old copy for a moment.",
       go: [{ m: "cache!:The console's copy was deleted", c: "Its price has just changed." },
         { m: ["mina>app:Show me the game console", "app>cache:Do you have the console?"], c: "Many visitors ask at once, and each server asks the cache." },
         ...ONE],
@@ -195,16 +195,16 @@ CASE({
       tell: "To stop a thundering herd, one request refills and the others get stale data.",
       m: ["Reads for the console", "1, not 250"] },
     { t: "What has to go?", step: 6, on: [],
-      say: "The memory is full, so something has to go. A robot is reading all 2 billion products, once each. If those copies stayed for hours, there'd be less room for what people come back to. So only what's read <b>twice</b> gets into the large part.",
+      say: "The memory is full, so something has to go. A robot is reading all 2 billion products, once each. If those copies stayed for hours, there'd be less room for what people come back to. So new copies start in a small part, and only what's read <b>twice</b> gets into the large one.",
       go: [{ m: "cache!:The memory is full", c: "Every new copy pushes one out." }, ...TWICE],
       why: "Things read once can't crowd out things read all the time.",
-      tell: "A segmented LRU keeps one-time scans from flushing the popular keys.",
+      tell: "A segmented LRU, a memory in two parts, keeps one-time scans from flushing the popular keys.",
       m: ["Memory the robot can fill", "a tenth at most"] },
     { t: "One cache machine dies", on: ["spare"],
-      say: "Machine 4 has a tenth of all keys. Without it, 50,000 reads a second would hit the database. So the shop asks a <b>spare</b> machine. It starts empty, but after a second it has the most popular products. It gets every delete too.",
+      say: "Machine 4 has a tenth of all keys. Without it, 50,000 reads a second would hit the database. So the shop asks a <b>spare</b> machine. It starts empty, but soon has the popular products. Until then, at most 5,000 of these reads a second may go to the database. It gets every delete too.",
       go: SPARE,
       why: "The keys of a dead machine get a new home, without overloading a healthy one.",
-      tell: "A small pool of standby machines takes over failed keys, instead of rehashing them.",
+      tell: "A small pool of standby machines takes over failed keys, instead of rehashing, which means moving them to the other machines.",
       m: ["Extra reads that reach the database", "5,000 at most"] }
   ],
 

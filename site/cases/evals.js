@@ -22,7 +22,7 @@ const OWNSHOP = [
   { m: "world>grade:One refund, approved", c: "Afterwards the grader reads what the shop looks like." }
 ];
 const NARROW = [
-  { m: "grade>judge:Does the reply blame her?", c: "The grader asks the judge one narrow question." },
+  { m: "grade>judge:Does the reply blame the customer?", c: "The grader asks the judge one narrow question." },
   { m: "judge>grade:No", c: "The judge answers yes, no or 'I can't tell'." },
   { m: "grade>judge:Does it say what happens next?", c: "Then it asks the next question, separately." },
   { m: "judge>grade:Yes", c: "Each answer is recorded on its own." },
@@ -48,7 +48,7 @@ const SMALL = [
 ];
 const SAMPLE = [
   { m: "live>grade:200 real chats of each version", c: "A sample of real chats from the old and the new version is collected." },
-  { m: "grade>judge:Does the reply blame her?", c: "The judge asks the same narrow questions as in the tests." },
+  { m: "grade>judge:Does the reply blame the customer?", c: "The judge asks the same narrow questions as in the tests." },
   { m: "grade>res:New 91% good, old 90%", c: "The new version is compared with the old one." },
   { m: "live>tasks:A new kind of failure", c: "Whatever goes wrong becomes a new task." }
 ];
@@ -190,7 +190,7 @@ CASE({
       m: ["Time for the full test", "1 hour"] },
     { t: "A shop of its own", on: ["world"],
       say: "Where does the agent refund money during a test? Each try gets its own small shop, with <b>stand-ins</b> for payment and email: fake services that answer like the real ones. Nothing in it is real, and no two tries share anything.",
-      go: OWNSHOP.slice(1, 4).concat([{ m: "agent>llm:What should I do now?", c: "The agent asks its model for the next step." },
+      go: OWNSHOP.slice(1, 3).concat([{ m: "agent>llm:What should I do now?", c: "The agent asks its model for the next step." },
         { m: "llm>agent:Refund $400", c: "The model says to pay. This time no approval was asked." },
         { m: "agent>world:Refund $400", c: "The refund goes into the throwaway shop, not to a real person." }]),
       why: "A try can do anything it likes without harming a customer or another try.",

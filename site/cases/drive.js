@@ -168,7 +168,7 @@ CASE({
   /* ---------- Watch ---------- */
   watch: [
     { t: "Everything, every time", step: 0, on: ["laptop", "api", "blocks", "meta"],
-      say: "Sofia changes one slide of her pitch and saves it. The whole file goes through our server, all 100 MB of it. On her connection that takes 80 seconds. If it breaks off, it starts from the beginning.",
+      say: "Sofia changes one slide of her pitch and saves it. The whole file goes through our server, all 100 MB of it. On her connection that takes 80 seconds, and a break means starting again. The pitch is in her folder Launch, which she shares with Ben and others.",
       go: [{ m: "laptop>api:The whole pitch.pptx, 100 MB", c: "Her laptop sends the complete file to our server." },
         { m: "api>blocks:Store these 100 MB", c: "The server passes it on into the storage." },
         { m: "laptop!x:The upload breaks off at 90%", c: "The network drops, and everything is sent again." }],
@@ -200,7 +200,7 @@ CASE({
       go: NUDGE,
       why: "He hears about it within seconds, and his laptop only asks when there's something to ask about.",
       tell: "A long-lived connection sends a notification, and the client pulls changes after its cursor.",
-      m: ["From her upload to his laptop", "3 seconds"] },
+      m: ["After her upload is done", "3 seconds"] },
     { t: "Both at the same time", on: [],
       say: "In the evening, both change the pitch. Ben saves first, so his is version 9. Then Sofia's laptop says 'based on version 8', and that isn't the newest anymore. So her work is saved next to it, as a copy.",
       go: CONFLICT,
