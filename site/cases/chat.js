@@ -202,7 +202,9 @@ CASE({
         { m: "reg>fan:Gateway 7", c: "From the registry." },
         { m: "fan>gwB:Message 42", c: "To the right server." },
         { m: "gwB>ben:Running late", c: "Down his open line." },
-        { m: "ben>gwB:Got it", c: "His phone confirms." }],
+        { m: "ben>gwB:Got it", c: "His phone confirms." },
+        { m: "fan>inbox:For Asha: Ben has it", c: "Noted in her inbox." },
+        { m: "gwA>asha:Second tick", c: "She sees it arrived." }],
       why: "The second tick means a device really has it.",
       tell: "Delivery is acknowledged by the device, and the receipt goes back to the sender.",
       m: ["Ticks on Asha's screen", "2"] },
@@ -283,7 +285,7 @@ CASE({
         { t: "Work out Ben's gateway from his user ID", red: ["gwB"],
           go: [{ m: "ben!:I'm always sent to gateway 7", c: "His user ID decides." },
             { m: "gwB!x:But that's far from where he is", c: "He can't use a closer one." }],
-          fx: "No lookup needed, and consistent hashing keeps most people in place when servers change. But Ben can't use the gateway closest to him, and something at the front door has to send each person to exactly the right server." },
+          fx: "No lookup needed, and with consistent hashing, a way to share people out, only a few move when servers change. But Ben can't use the gateway closest to him, and something at the front door has to send each person to exactly the right server." },
         { t: "Write down who is on which gateway, and look it up", best: true,
           go: LOOKUP,
           fx: "The registry says 'Ben: gateway 7'. One lookup, one delivery. People can connect to any healthy gateway, including the closest one." }
@@ -367,7 +369,7 @@ CASE({
       ],
       beats: [
         "People open a chat and read the end of it, so messages that are read together should be stored together.",
-        "I'd use a wide-column store such as Cassandra or ScyllaDB, split by chat and month, and sorted by message number.",
+        "I'd use a wide-column store, a database made for huge numbers of rows on many machines, such as Cassandra or ScyllaDB, split by chat and month, and sorted by message number.",
         "It answers one question well. Search needs another copy of the data, and in a quiet chat I may have to read back through several months to fill one screen.",
         "Below a few thousand messages a second, I'd use Postgres with an index on chat and number."
       ],
@@ -380,7 +382,7 @@ CASE({
           go: [{ m: "chat>db:Message 43", c: "Stored once." },
             { m: "chat>db:43: not yet on the phone", c: "A mark per device." },
             { m: "chat>db:43: not yet on the laptop", c: "And another." },
-            { m: "db!x:6 writes for 1 message", c: "With five devices." }],
+            { m: "db!x:6 writes for 1 message", c: "Say he has five devices." }],
           fx: "This can work if you delete each mark once it's confirmed. But with five devices, one message becomes six writes. A bookmark is one number per device, however many messages it covers." },
         { t: "Load the last 50 messages of every chat again", red: ["chat", "db"],
           go: [{ m: "ben>gwB:I'm back", c: "After two days." },

@@ -292,7 +292,7 @@ CASE({
       ],
       beats: [
         "One customer's requests can land on all 40 gateways, so no gateway can see the total.",
-        "I'd keep one bucket per customer in Redis, and every gateway takes tokens from it. Customers are spread over five shards by their ID.",
+        "I'd keep one bucket per customer in Redis, and every gateway takes tokens from it. Customers are spread by their ID over five shards, Redis servers that each hold a part.",
         "Each request makes a trip of about half a millisecond, and the limiter now depends on Redis being up.",
         "If I only wanted to protect each server from too much work, I'd count on that server and skip Redis."
       ],
@@ -335,7 +335,7 @@ CASE({
           go: [{ m: "redis!:5 shards become 10", c: "More machines." },
             { m: "gw1>redis:Take 1 of the giant's tokens", c: "Its bucket hasn't split." },
             { m: "redis!x:Still on one shard", c: "Just as busy." }],
-          fx: "More shards spread customers, not a single customer. This bucket still lives on one of them, and that shard is still at 60% before anyone else has asked for anything." },
+          fx: "More shards spread customers, not a single customer. This bucket still lives on one of them, and that shard is still 60% busy before anyone else has asked for anything." },
         { t: "Split its bucket into five parts, one on each shard", red: ["redis"],
           go: [{ m: "gw1>redis:Take 1 from part 4", c: "A part picked at random." },
             { m: "redis>gw1:Yes", c: "It works." },

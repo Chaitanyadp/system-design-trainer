@@ -177,7 +177,7 @@ CASE({
       go: COUNT,
       why: "Counting never gets in the way of answering.",
       tell: "I aggregate the query log in a batch job and swap in a versioned snapshot.",
-      m: ["Writes while Jonas types", "0"] },
+      m: ["Changes to the tree while Jonas types", "0"] },
     { t: "Something has just happened", step: 3, on: ["hot"],
       say: "At 14:03, the earth shakes in Lisbon. Tonight's lists would be too late. So a second counter looks at the last hour, and compares it with what's normal. What's suddenly far above goes into a small list, which is mixed in.",
       go: FRESH,
@@ -185,7 +185,7 @@ CASE({
       tell: "A streaming job finds trending queries against a baseline, and I blend them in.",
       m: ["From the event to the suggestion", "4 minutes"] },
     { t: "Close to Jonas", step: 4, on: ["edge"],
-      say: "The way to us and back takes 150 milliseconds. But everybody in a country gets the same answer for 'piz'. So a <b>nearby server</b> in Jonas' city keeps it for five minutes, and answers in 30. His browser also keeps what it has.",
+      say: "The way to us and back takes 150 milliseconds. But everybody in a country gets the same answer for 'piz'. So a <b>nearby server</b> in Jonas' city keeps it for five minutes, and answers in 30. His browser also keeps what it has. Only about 3 questions in 10 still reach us.",
       go: NEAR,
       why: "Common beginnings never travel far.",
       tell: "Short prefixes are cached at the CDN edge and in the browser.",
@@ -303,7 +303,7 @@ CASE({
             { m: "jonas>api:And for 'piz'?", c: "Third." },
             { m: "api!:0.1 ms of work, 150 on the way", c: "The way is the slow part." },
             { m: "jonas!x:The next letter comes 50 ms later", c: "The list flashes by." }],
-          fx: "It's simple, always up to date, and within one building I'd do it. But the server is already a thousand times faster than the way. Each list takes 150 milliseconds, and we have a tenth of a second. It's there for a moment, and then he types the next letter. And we'd need three times as many machines for that." },
+          fx: "It's simple, always up to date, and within one building I'd do it. But the server is already a thousand times faster than the way. Each list takes 150 milliseconds, and we have a tenth of a second. It's there for a moment, and then he types the next letter. And with no nearby copies, every letter reaches us, so we'd need about three times as many machines." },
         { t: "Load all suggestions into the app", red: ["jonas"],
           go: [{ m: "api>jonas:Here are 20 GB, please wait", c: "The app downloads everything." },
             { m: "jonas!:Or only the best 10,000", c: "A phone can hold those." },
@@ -325,7 +325,7 @@ CASE({
       ask: "Now 100,000 questions a second are left for your own machines, and one manages 20,000. All lists, in all languages, have 20 GB together. How do you spread the work?",
       opts: [
         { t: "By the first letter: a to e, f to j, and so on", red: ["api", "tree"],
-          go: [{ m: "edge>api:'p' goes to machine 4", c: "It has the letters k to p." },
+          go: [{ m: "edge>api:'p' goes to machine 4", c: "It has the letters p to t." },
             { m: "edge>api:'x' goes to machine 6", c: "It has the rare letters." },
             { m: "api!:Machine 4 is at its limit", c: "Popular letters." },
             { m: "api!x:Machine 6 has nothing to do", c: "The load is uneven." }],
@@ -339,7 +339,7 @@ CASE({
           fx: "That spreads the beginnings much better, and with 2 TB of lists I'd do it. But then each machine only has a part, so each part needs copies in case one fails. Somebody has to know who has what, and the fresh list has to be sorted in the same way. All that, although everything would fit into each machine." },
         { t: "Not at all. Each machine has everything, and there are seven of them", best: true,
           go: SPLIT,
-          fx: "20 GB fit into the memory of an ordinary machine. So each one can answer everything, and a question goes to any of them. Six can do the work, and one more is there for a failure. If there's twice as much to do, I add five more. And as all languages are on each machine, it doesn't matter who's awake." }
+          fx: "20 GB fit into the memory of an ordinary machine. So each one can answer everything, and a question goes to any of them. Five would be completely full, so I plan six, and a seventh is there for a failure. If there's twice as much to do, I add five more. And as all languages are on each machine, it doesn't matter who's awake." }
       ],
       beats: [
         "Before I split something, I ask whether it's too large. 20 GB isn't. So here it's only about the number of questions, not about the data.",

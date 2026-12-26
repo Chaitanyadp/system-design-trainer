@@ -183,7 +183,7 @@ CASE({
       tell: "Latest locations live in memory, fed by a stream partitioned by driver.",
       m: ["Rows changed in a database", "0"] },
     { t: "Wait three seconds, choose better", step: 3, on: ["match"],
-      say: "Jon asked two seconds before Mia, and Theo is closest to both. If Jon takes him, Mia waits 11 minutes for Ana. So a <b>matcher</b> collects requests for three seconds, gets real driving times, and picks the pairs with the least waiting in total.",
+      say: "Jon asked two seconds before Mia, and Theo is closest to both. If Jon takes him, Jon waits 3 minutes and Mia 11 for Ana, so 14 together. So a <b>matcher</b> collects requests for three seconds, gets real driving times, and picks the pairs with the least waiting in total.",
       go: PAIRS,
       why: "Looking at several requests together beats serving them one by one.",
       tell: "I batch requests for a few seconds and solve them as an assignment problem.",
@@ -322,7 +322,7 @@ CASE({
       beats: [
         "Here, exactly one may win. So looking and taking have to be a single step.",
         "The matcher writes 'Theo, for Mia, ten seconds' into a store, and only if nothing's there. The hold ends by itself, so nothing gets stuck. A yes is checked again at the ride.",
-        "If Theo doesn't answer, Mia loses ten seconds. So next I'd ask two drivers at once, and take the first yes. With two rounds of three seconds, that's 26 seconds at most.",
+        "If Theo doesn't answer, Mia loses ten seconds. So next I'd ask two drivers at once, and take the first yes. With two tries, each up to 3 seconds of matching and 10 of waiting, that's 26 seconds at most.",
         "If one matcher did the whole city alone, it would know by itself whom it has asked. That works for small cities."
       ] },
 
@@ -427,7 +427,7 @@ CASE({
           "For Theo, it's about being honest. As long as his yes isn't confirmed, his app shows 'being sent', and doesn't start the route. Then he sees: Lea was faster. If this happens to somebody often, the ten seconds are too short for that city."],
       line: "The hold only saves useless offers. Who drives whom is decided at the ride, in one step." },
     { id: "stadium", t: "The concert is over, and 20,000 people want a car", red: ["match", "near"],
-      go: [{ m: "mia>ride:20,000 people tap at once", c: "The concert is over." },
+      go: [{ m: "mia>ride:20,000 people ask within five minutes", c: "The concert is over." },
         { m: "ride>match:All of them are in area 63", c: "One matcher gets everything." },
         { m: "match!:Compares everybody with everybody", c: "Too much work." },
         { m: "match!x:3 seconds aren't enough", c: "Rounds pile up." },

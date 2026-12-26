@@ -35,7 +35,7 @@ const OUTAGE = [
   { m: "prov!x:No answer: timed out", c: "It's in trouble." },
   { m: "pool>backup:Send the login code", c: "Urgent ones go to a second vendor." },
   { m: "qn!:Other email waits here", c: "No tries are used up." },
-  { m: "pool>dead:This job has failed 6 times", c: "Set aside for a person." }
+  { m: "pool>dead:One job has failed 6 times", c: "Others got through, so it's set aside." }
 ];
 const OPTOUT = [
   { m: "qb>wb:An offer for Asha", c: "It has waited in the queue." },
@@ -285,7 +285,7 @@ CASE({
       ],
       beats: [
         "Losing a payment alert is the one thing we were told not to do, and one transaction can't cover both Postgres and a separate queue.",
-        "I'd write the notification and an outbox row in one transaction, and have a relay publish from the outbox.",
+        "I'd write the notification and an outbox row in one transaction, a change that happens completely or not at all, and have a relay publish from the outbox.",
         "Every message now goes through the relay, so I'd run two of them. It adds a small delay, and it can publish the same row twice.",
         "If a message could be a minute late after a crash, I'd publish right after saving, and let a sweeper requeue rows stuck in 'pending'. That loses nothing either, but it notices later."
       ] },
@@ -362,7 +362,7 @@ CASE({
       ],
       beats: [
         "Losing is worse than repeating, so the queue must deliver again after a crash, and that makes repeats certain.",
-        "I'd claim a key per notification in Redis for a little longer than the vendor timeout, send, then mark it sent. If a worker finds a key that's claimed but not sent, it puts the job back for a few seconds, because skipping it could lose the message.",
+        "I'd claim a key per notification in Redis, a fast store in memory, for a little longer than the vendor timeout, send, then mark it sent. If a worker finds a key that's claimed but not sent, it puts the job back for a few seconds, because skipping it could lose the message.",
         "That's two extra Redis calls per send, and a crash right after the vendor accepts can still repeat a message. If the vendor accepts my key too, it drops that repeat.",
         "For marketing I might mark it done first, because there a lost message costs less than an annoying repeat."
       ] },
