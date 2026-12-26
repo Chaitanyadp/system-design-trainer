@@ -197,7 +197,7 @@ CASE({
       go: [{ m: "llm>check:You get 20 weeks [source 1]", c: "The model writes the claim with its source, and hands it to a check." }],
       why: "The answer comes from a document that Asha can open and read herself.",
       tell: "The model is grounded in the retrieved passages and cites them.",
-      m: ["Sources quoted", "2"] },
+      m: ["Sources quoted", "1"] },
     { t: "Check, then show", on: [],
       say: "Before Asha sees a sentence, a small check compares it with the passage it points to. Then it appears with a link. If nothing is supported, she sees 'I couldn't find this' and the closest documents instead.",
       go: [{ m: "check>person:20 weeks, with a link to the page", c: "The claim is supported, so it's shown with its link." }],
