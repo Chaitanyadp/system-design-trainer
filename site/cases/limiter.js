@@ -1,8 +1,29 @@
 // Rate limiter. The format is described in CLAUDE.md.
+// The messages of a good solution are used twice: in Watch and in Decide. m: the message, c: the caption.
+const ONESTEP = [
+  { m: ["gw1>redis:Take 1 of Meera's tokens", "gw2>redis:Take 1 of Meera's tokens"], c: "Both ask at the same moment." },
+  { m: "redis!:One at a time", c: "Redis never does two at once." },
+  { m: ["redis>gw1:Yes, 0 left", "redis>gw2:No, it's empty"], c: "Only the first gets it." }
+];
+const LOAN = [
+  { m: "gw1>redis:Lend me 100 tokens", c: "One trip." },
+  { m: "redis>gw1:Here are 100", c: "Taken out of the bucket." },
+  { m: "gw1!:99 left, no trip needed", c: "Spent from memory." },
+  { m: "gw1!:98 left, no trip needed", c: "And again." },
+  { m: "gw1>api:Their requests", c: "They go straight on." }
+];
+const PRIORITY = [
+  { m: ["gw1>shed:A monthly report", "gw2>shed:Meera's payment"], c: "Two requests reach a busy server." },
+  { m: "shed!x:Report: come back later", c: "It can wait." },
+  { m: "shed>api:Meera's payment", c: "It can't." }
+];
+
 CASE({
   id: "limiter",
   name: "Rate limiter",
   prompt: "Design a rate limiter for a public API, so that one customer's script can't slow everyone else down.",
+  plain: true, // the long form: captions, longer labels and texts
+  pitch: 132,
 
   /* ---------- 1. Clarify ---------- */
   pick: 5,
@@ -58,8 +79,8 @@ CASE({
 
   /* ---------- Diagram ---------- */
   nodes: [
-    { id: "ravi", k: "caller", c: 0, r: 1, t: ["Ravi's", "script"], from: 0 },
-    { id: "meera", k: "caller", c: 0, r: 2.2, t: ["Meera's", "shop"], from: 0 },
+    { id: "ravi", k: "caller", c: 0, r: 1, t: ["Ravi's", "script"], s: "has a bug", from: 0 },
+    { id: "meera", k: "caller", c: 0, r: 2.2, t: ["Meera's", "shop"], s: "does it right", from: 0 },
     { id: "api", k: "service", c: 5.25, r: 1.6, t: ["API", "servers"], from: 0 },
     { id: "lb", k: "service", c: 1, r: 1.6, t: ["Load", "balancer"], from: 1 },
     { id: "gw1", k: "service", c: 2.1, r: 1, t: ["Gateway 1"], from: 1 },
@@ -108,40 +129,75 @@ CASE({
   /* ---------- Watch ---------- */
   watch: [
     { t: "A script with no pause", step: 0, on: ["ravi", "meera", "api"],
-      go: [["ravi>api:5,000 a second", "meera>api:one order"], "api!x:no worker free"],
       say: "It's peak time, and the servers can just keep up with 300,000 requests a second. Ravi forgot a pause in his loop, and his script adds 5,000 more. The queue gets a second longer every minute, so after nine minutes Meera's order waits 9 seconds.",
+      go: [{ m: ["ravi>api:5,000 requests a second", "meera>api:One order"], c: "Both arrive at the same servers." },
+        { m: "api!x:No worker is free", c: "Everyone waits in one line." }],
+      why: "One customer's bug slows down all the others.",
+      tell: "Without limits, one client can exhaust capacity that everyone shares.",
       m: ["Meera waits", "9 seconds"] },
     { t: "Put a guard at the door", step: 1, on: ["lb", "gw1", "gw2"],
-      go: ["ravi>lb:5,000 a second", ["lb>gw1:Ravi", "lb>gw2:Ravi"], ["gw1>api:Ravi", "gw2>api:Ravi"]],
-      say: "Every request now passes one of 40 gateways first. They can say no before the API does any work. But so far they don't know who has had enough.",
+      say: "Every request now passes one of 40 <b>gateways</b>, servers that stand in front of the API. A <b>load balancer</b> shares the requests out between them. They can say no before the API does any work. But so far they don't know who has had enough.",
+      go: [{ m: "ravi>lb:5,000 requests a second", c: "The load balancer spreads them." },
+        { m: ["lb>gw1:Some of Ravi's requests", "lb>gw2:More of Ravi's requests"], c: "Over all the gateways." },
+        { m: ["gw1>api:Ravi's requests", "gw2>api:Ravi's requests"], c: "All still get through." }],
+      why: "There is now a place to refuse, but nothing to decide with.",
+      tell: "I enforce limits at the gateway, before the work starts.",
       m: ["Ravi's requests that get through", "All 5,000"] },
     { t: "A bucket for each customer", step: 3, on: ["redis"],
-      go: ["meera>lb:one order", "lb>gw2:one order", "gw2>redis:take 1 of Meera's", "redis>gw2:ok, 199 left", "gw2>api:one order"],
-      say: "Each customer gets a bucket. 100 tokens drip in every second, and it holds 200 at most. A request takes one token. All 40 gateways use the same buckets, in Redis.",
+      say: "Each customer gets a <b>token bucket</b>: 100 tokens drip in every second, and it holds 200 at most. A request takes one token, and no token means no. All 40 gateways use the same buckets, kept in <b>Redis</b>, a very fast store in memory.",
+      go: [{ m: "meera>lb:One order", c: "An ordinary request." },
+        { m: "lb>gw2:One order", c: "It reaches a gateway." },
+        { m: "gw2>redis:Take 1 of Meera's tokens", c: "Is one left?" },
+        { m: "redis>gw2:Yes, 199 left", c: "Her bucket was full." },
+        { m: "gw2>api:One order", c: "So it goes through." }],
+      why: "A short burst is fine, a steady flood isn't.",
+      tell: "A token bucket per customer, shared through Redis.",
       m: ["Tokens left for Meera", "199"] },
     { t: "Ravi's bucket runs dry", step: 3, on: [],
-      go: ["ravi>lb:5,000 a second", "lb>gw1:5,000 a second", "gw1>redis:take 1 of Ravi's", "redis>gw1:empty", "gw1>lb:no, try in a second", "lb>ravi:no, try in a second"],
       say: "Ravi's loop empties his bucket in a blink. After that he gets what drips in, 100 a second. The rest are refused, and the answer says when to try again.",
+      go: [{ m: "ravi>lb:5,000 requests a second", c: "His loop runs on." },
+        { m: "lb>gw1:5,000 requests a second", c: "They reach a gateway." },
+        { m: "gw1>redis:Take 1 of Ravi's tokens", c: "Is one left?" },
+        { m: "redis>gw1:No, it's empty", c: "He has used them up." },
+        { m: "gw1>lb:No, try again in a second", c: "The gateway refuses." },
+        { m: "lb>ravi:No, try again in a second", c: "The API never hears of it." }],
+      why: "Only Ravi is slowed down.",
+      tell: "Over the limit, I return status 429 with Retry-After.",
       m: ["Ravi's requests that get through", "100 a second"] },
     { t: "Two at the same moment", step: 4, on: [], hot: ["redis"],
-      go: [["gw1>redis:take 1 of Meera's", "gw2>redis:take 1 of Meera's"], "redis!:one at a time", ["redis>gw1:ok, 0 left", "redis>gw2:empty"]],
-      say: "On sale day Meera's shop opens a second connection, so two gateways get her requests. She has one token left, and both ask for it at once. Redis handles them one after the other, so only the first gets it.",
+      say: "On sale day Meera's shop opens a second connection, so two gateways get her requests. She has one token left, and both ask for it at once. Redis checks and takes in one step, one request after the other, so only the first gets it.",
+      go: ONESTEP,
+      why: "A token can't be spent twice.",
+      tell: "The refill, check and take run as one atomic script.",
       m: ["Tokens handed out twice", "0"] },
     { t: "A customer 600 times bigger", step: 5, on: [], hot: ["gw1", "gw2"],
-      go: ["gw1>redis:borrow 100", "redis>gw1:100 tokens", "gw1!:99 left, no trip", "gw1!:98 left, no trip", "gw1>api:requests"],
-      say: "One customer may send 60,000 a second, all from one bucket. For customers like that, a gateway borrows 100 tokens at a time and spends them on its own.",
+      say: "One customer may send 60,000 requests a second, all from one bucket. For customers like that, a gateway <b>borrows</b> 100 tokens at a time and spends them on its own, without asking again.",
+      go: LOAN,
+      why: "Far fewer trips, and the total still holds.",
+      tell: "For hot keys, gateways lease tokens in batches.",
       m: ["Trips to Redis for them", "600, not 60,000"] },
     { t: "Redis stops answering", step: 6, on: [], hot: ["gw1", "gw2"], cut: ["gw1>redis", "gw2>redis"],
-      go: ["redis!x:no answer", "meera>lb:one order", "lb>gw2:one order", "gw2!:10 ms, stop waiting", "gw2>api:one order"],
       say: "The gateways wait 10 milliseconds, then let requests through and count roughly on their own. The limits get less exact, but nobody's order fails.",
+      go: [{ m: "redis!x:No answer", c: "Something is wrong." },
+        { m: "meera>lb:One order", c: "She knows nothing of it." },
+        { m: "lb>gw2:One order", c: "It reaches a gateway." },
+        { m: "gw2!:10 ms passed, stop waiting", c: "It asks Redis no longer." },
+        { m: "gw2>api:One order", c: "Let through." }],
+      why: "The limiter doesn't take the API down with it.",
+      tell: "The limiter fails open, with a local fallback count.",
       m: ["Orders refused", "0"] },
     { t: "Too much, even within the limits", step: 7, on: ["shed"],
-      go: [["gw1>shed:monthly report", "gw2>shed:Meera's payment"], "shed!x:report: come back later", "shed>api:Meera's payment"],
-      say: "Everyone is within their limit, but together they want more than the servers can do. A load shedder keeps a fifth of the room for payments and orders, and turns reports away first.",
+      say: "Everyone is within their limit, but together they want more than the servers can do. A <b>load shedder</b>, a check on each API server, keeps a fifth of the room for payments and orders, and turns reports away first.",
+      go: PRIORITY,
+      why: "What matters most still gets done.",
+      tell: "On top of rate limits, I shed low priority load.",
       m: ["Room kept for payments", "20%"] },
     { t: "Try a new limit in silence", on: ["rules", "log"],
-      go: ["rules>gws:50 a second, log only", "gws>log:would refuse Meera"],
       say: "Before a new limit blocks anyone, it runs for a week and only writes down who it would have refused. Meera is on the list, so the limit changes before she ever notices.",
+      go: [{ m: "rules>gws:New limit: 50 a second, only log", c: "It refuses nobody yet." },
+        { m: "gws>log:This would have refused Meera", c: "Written down instead." }],
+      why: "The mistake is found on paper.",
+      tell: "New limits start in shadow mode.",
       m: ["Customers hurt by the mistake", "0"] }
   ],
 
@@ -151,13 +207,22 @@ CASE({
       ask: "Ravi's script floods the API. Where do you stop it?",
       opts: [
         { t: "In the client library, so his script never sends too much", red: ["ravi", "api"],
-          go: ["ravi>api:5,000 a second", "ravi!x:doesn't use our library", "api!x:no worker free"],
+          go: [{ m: "ravi>api:5,000 requests a second", c: "Sent straight to the API." },
+            { m: "ravi!x:His script skips our library", c: "Nothing holds it back." },
+            { m: "api!x:No worker is free", c: "Everyone waits." }],
           fx: "A polite library helps, and I'd ship one. But Ravi can call the API without it, and the one script you need to stop is the one that ignores it." },
         { t: "In the API's own code, at the start of each request", red: ["api"],
-          go: ["ravi>api:5,000 a second", "api!:check, then refuse", "api!x:busy refusing"],
+          go: [{ m: "ravi>api:5,000 requests a second", c: "They reach the API." },
+            { m: "api!:Check, then refuse", c: "The code says no." },
+            { m: "api!x:Busy refusing", c: "The work of saying no is large." }],
           fx: "It works for one small service. But by then the request has already taken a connection and a worker, and every team has to build the check again in its own language." },
         { t: "In a gateway, before any request reaches the API", best: true,
-          go: ["ravi>lb:5,000 a second", "lb>gw1:Ravi", "gw1!x:too many, stop here", "meera>lb:one order", "lb>gw2:one order", "gw2>api:one order"],
+          go: [{ m: "ravi>lb:5,000 requests a second", c: "His flood." },
+            { m: "lb>gw1:Ravi's requests", c: "They reach a gateway." },
+            { m: "gw1!x:Too many, stop here", c: "The API never sees them." },
+            { m: "meera>lb:One order", c: "Meanwhile." },
+            { m: "lb>gw2:One order", c: "Another gateway." },
+            { m: "gw2>api:One order", c: "It goes through." }],
           fx: "A refusal costs a small piece of gateway work, and the API never hears of it. One place holds the rules for every service behind it." }
       ],
       beats: [
@@ -171,13 +236,25 @@ CASE({
       ask: "The plan says 100 requests a second on average, and short bursts are fine. How do you count?",
       opts: [
         { t: "Count per clock minute, and start again at zero", red: ["gw1"],
-          go: ["ravi>lb:6,000 at 11:59:59", "lb>gw1:6,000 at 11:59:59", "gw1!:new minute, count is 0", "ravi>lb:6,000 at 12:00:00", "lb>gw1:6,000 at 12:00:00", "gw1>api:12,000 in 2 seconds"],
+          go: [{ m: "ravi>lb:6,000 requests at 11:59:59", c: "Just before the minute ends." },
+            { m: "lb>gw1:6,000 requests at 11:59:59", c: "All allowed." },
+            { m: "gw1!:New minute, the count is 0", c: "It starts again." },
+            { m: "ravi>lb:6,000 requests at 12:00:00", c: "Just after." },
+            { m: "lb>gw1:6,000 requests at 12:00:00", c: "All allowed again." },
+            { m: "gw1>api:12,000 in 2 seconds", c: "Twice the limit." }],
           fx: "Simple, and fine for a daily quota. But the count jumps to zero on the minute. Ravi sends 6,000 just before it and 6,000 just after, so the servers get two minutes' worth in about two seconds. Counting per second fixes that, but then a quiet customer can't send 150 at once, which the plan allows." },
         { t: "Keep the time of every request, and count the last minute", red: ["gw1"],
-          go: ["ravi>lb:request", "lb>gw1:request", "gw1!:store its time", "gw1!x:3.6 million times to keep"],
+          go: [{ m: "ravi>lb:A request", c: "One of many." },
+            { m: "lb>gw1:A request", c: "It reaches a gateway." },
+            { m: "gw1!:Store its time", c: "Every single one." },
+            { m: "gw1!x:3.6 million times to keep", c: "One minute of a giant." }],
           fx: "Exact, and a good choice for rare things such as password resets. But the biggest customer sends 60,000 a second. One minute of that is 3.6 million times to store and clear out." },
         { t: "Give each customer a bucket that refills at a steady rate", best: true,
-          go: ["ravi>lb:5,000 a second", "lb>gw1:5,000 a second", "gw1!:200 tokens, then empty", "gw1>api:100 a second", "gw1!x:4,900 refused"],
+          go: [{ m: "ravi>lb:5,000 requests a second", c: "His flood." },
+            { m: "lb>gw1:5,000 requests a second", c: "They reach a gateway." },
+            { m: "gw1!:200 tokens, then empty", c: "The burst is used up." },
+            { m: "gw1>api:100 a second", c: "What drips in." },
+            { m: "gw1!x:4,900 a second refused", c: "The rest." }],
           fx: "Two numbers per customer: tokens left, and when you last looked. 100 tokens drip in each second and the bucket holds 200. So a short burst is fine, but nobody gets more than 6,200 in a minute, about 3% over." }
       ],
       beats: [
@@ -192,13 +269,25 @@ CASE({
       ask: "Ravi's requests are spread over 40 gateways. Who knows how many he has sent?",
       opts: [
         { t: "Each gateway counts on its own, with the full limit", red: ["gw1", "gw2", "api"],
-          go: ["ravi>lb:5,000 a second", ["lb>gw1:Ravi", "lb>gw2:Ravi"], ["gw1!:100 a second is fine", "gw2!:100 a second is fine"], ["gw1>api:100 a second", "gw2>api:100 a second"], "api!x:4,000 a second"],
+          go: [{ m: "ravi>lb:5,000 requests a second", c: "His flood." },
+            { m: ["lb>gw1:Ravi's requests", "lb>gw2:Ravi's requests"], c: "Spread over 40 gateways." },
+            { m: ["gw1!:100 a second is fine", "gw2!:100 a second is fine"], c: "Each sees only its own." },
+            { m: ["gw1>api:100 a second", "gw2>api:100 a second"], c: "Each lets the full limit by." },
+            { m: "api!x:4,000 a second arrive", c: "40 times the limit." }],
           fx: "No gateway sees the total. With 40 of them, Ravi gets 40 times his limit: 4,000 requests a second instead of 100." },
         { t: "Each gateway counts on its own, with a fortieth of the limit", red: ["gw2", "meera"],
-          go: ["meera>lb:20 a second", "lb>gw2:all on one connection", "gw2!x:over 2.5, refused"],
+          go: [{ m: "meera>lb:20 requests a second", c: "Well within her plan." },
+            { m: "lb>gw2:All on one connection", c: "Always the same gateway." },
+            { m: "gw2!x:Over 2.5 a second, refused", c: "A fortieth of 100." }],
           fx: "The total is right if traffic spreads evenly, and it doesn't. Meera's shop keeps one connection open, so all her requests reach the same gateway. She's refused at 2.5 a second, and she's paying for 100." },
         { t: "All gateways use one count for each customer, in Redis", best: true,
-          go: ["ravi>lb:request", "lb>gw1:request", "gw1>redis:take 1 of Ravi's", "redis>gw1:ok, 57 left", "lb>gw2:request", "gw2>redis:take 1 of Ravi's", "redis>gw2:ok, 56 left"],
+          go: [{ m: "ravi>lb:A request", c: "One." },
+            { m: "lb>gw1:A request", c: "To gateway 1." },
+            { m: "gw1>redis:Take 1 of Ravi's tokens", c: "The shared bucket." },
+            { m: "redis>gw1:Yes, 57 left", c: "Allowed." },
+            { m: "lb>gw2:A request", c: "The next, to gateway 2." },
+            { m: "gw2>redis:Take 1 of Ravi's tokens", c: "The same bucket." },
+            { m: "redis>gw2:Yes, 56 left", c: "One total." }],
           fx: "It doesn't matter which gateway he reaches. Each one takes a token from the same bucket, so the limit is the limit." }
       ],
       beats: [
@@ -213,13 +302,23 @@ CASE({
       ask: "On sale day Meera's shop opens a second connection, which lands on another gateway. She has one token left, and both gateways get a request in the same moment. How many get through?",
       opts: [
         { t: "Read the count, decide, then write the new count back", red: ["redis", "gw1", "gw2"],
-          go: [["gw1>redis:how many left?", "gw2>redis:how many left?"], ["redis>gw1:1", "redis>gw2:1"], ["gw1>api:let it through", "gw2>api:let it through"], "redis!x:1 token, used twice"],
+          go: [{ m: ["gw1>redis:How many are left?", "gw2>redis:How many are left?"], c: "Both read." },
+            { m: ["redis>gw1:1", "redis>gw2:1"], c: "Both hear 1." },
+            { m: ["gw1>api:Let through", "gw2>api:Let through"], c: "Both say yes." },
+            { m: "redis!x:1 token, used twice", c: "One too many." }],
           fx: "Both gateways read 1, both say yes, and both write 0. For Meera that's one extra request. For a customer with thousands a second it happens all the time, and the limit stops meaning anything." },
         { t: "Lock the customer's count while you change it", red: ["redis", "gw2"],
-          go: ["gw1>redis:lock Meera's bucket", "gw2!x:waiting for the lock", "gw1>redis:read: 1 left", "gw1>redis:write: 0 left", "gw1>redis:unlock"],
+          go: [{ m: "gw1>redis:Lock Meera's bucket", c: "Trip one." },
+            { m: "gw2!x:Waiting for the lock", c: "It can't go on." },
+            { m: "gw1>redis:Read: 1 left", c: "Trip two." },
+            { m: "gw1>redis:Write: 0 left", c: "Trip three." },
+            { m: "gw1>redis:Unlock", c: "Trip four." }],
           fx: "Correct. But every request now makes four trips: lock, read, write, unlock. One customer's requests queue up behind each other, so even the biggest can't get past a few hundred a second. If a gateway dies holding the lock, they all wait until it expires." },
         { t: "Let Redis refill, check and take a token as one step", best: true,
-          go: [["gw1>redis:take 1 of Meera's", "gw2>redis:take 1 of Meera's"], "redis!:one at a time", ["redis>gw1:ok, 0 left", "redis>gw2:empty"], "gw1>api:let it through"],
+          go: [{ m: ["gw1>redis:Take 1 of Meera's tokens", "gw2>redis:Take 1 of Meera's tokens"], c: "Both ask at once." },
+            { m: "redis!:One at a time", c: "One script, then the next." },
+            { m: ["redis>gw1:Yes, 0 left", "redis>gw2:No, it's empty"], c: "Only one yes." },
+            { m: "gw1>api:Let through", c: "One request." }],
           fx: "Redis runs one small script at a time, so nothing can slip in between the check and the change. It's still a single trip." }
       ],
       beats: [
@@ -233,13 +332,17 @@ CASE({
       ask: "One customer may send 60,000 requests a second. All of them hit one bucket, on one Redis shard. What do you do?",
       opts: [
         { t: "Add more Redis shards", red: ["redis"],
-          go: ["redis!:5 shards, now 10", "gw1>redis:take 1 of the giant's", "redis!x:still one shard"],
+          go: [{ m: "redis!:5 shards become 10", c: "More machines." },
+            { m: "gw1>redis:Take 1 of the giant's tokens", c: "Its bucket hasn't split." },
+            { m: "redis!x:Still on one shard", c: "Just as busy." }],
           fx: "More shards spread customers, not a single customer. This bucket still lives on one of them, and that shard is still at 60% before anyone else has asked for anything." },
         { t: "Split its bucket into five parts, one on each shard", red: ["redis"],
-          go: ["gw1>redis:take 1 from part 4", "redis>gw1:ok", "redis!x:still 60,000 trips"],
+          go: [{ m: "gw1>redis:Take 1 from part 4", c: "A part picked at random." },
+            { m: "redis>gw1:Yes", c: "It works." },
+            { m: "redis!x:Still 60,000 trips a second", c: "No trip saved." }],
           fx: "It does spread the load: each shard gets 12,000 of the 60,000, and with random picks the parts drain evenly. But it doesn't remove a single trip. One customer still takes as much work as you'd give a whole shard, and you have to split again when it grows." },
         { t: "Let each gateway borrow 100 tokens and spend them on its own", best: true,
-          go: ["gw1>redis:borrow 100", "redis>gw1:100 tokens", "gw1!:99 left, no trip", "gw1!:98 left, no trip", "gw1>api:requests"],
+          go: LOAN,
           fx: "A gateway asks once for every 100 requests, so 60,000 trips a second become 600. Tokens are taken from the bucket when they're borrowed, so the total still holds." }
       ],
       beats: [
@@ -253,13 +356,22 @@ CASE({
       ask: "Redis stops answering. Every request is waiting for a yes or a no. What does the gateway say?",
       opts: [
         { t: "No, until Redis is back", red: ["redis", "gw2", "meera"],
-          go: ["redis!x:no answer", "meera>lb:one order", "lb>gw2:one order", "gw2>lb:refused", "lb>meera:refused"],
+          go: [{ m: "redis!x:No answer", c: "Redis is gone." },
+            { m: "meera>lb:One order", c: "An ordinary request." },
+            { m: "lb>gw2:One order", c: "It reaches a gateway." },
+            { m: "gw2>lb:Refused", c: "No answer means no." },
+            { m: "lb>meera:Refused", c: "A healthy API, unreachable." }],
           fx: "The servers are perfectly safe, and nobody can use them. A part that was built to protect the API has just taken it down." },
         { t: "Wait up to a second, and ask again", red: ["redis", "gw1", "gw2"],
-          go: ["redis!x:no answer", "gw2>redis:still there?", "gw2!x:7,500 requests waiting"],
+          go: [{ m: "redis!x:No answer", c: "Redis is slow or gone." },
+            { m: "gw2>redis:Are you still there?", c: "It asks again." },
+            { m: "gw2!x:7,500 requests are waiting", c: "After just one second." }],
           fx: "That's fine for a hiccup of a few milliseconds. But each gateway gets 7,500 requests a second, so after one second 7,500 of them hold a connection and wait. The gateways run out of connections, and then everything fails, limiter or not." },
         { t: "Yes, after 10 milliseconds, with a rough count of its own", best: true,
-          go: ["redis!x:no answer", "gw2!:10 ms, stop waiting", "gw2!:count on my own", "gw2>api:one order"],
+          go: [{ m: "redis!x:No answer", c: "Redis is gone." },
+            { m: "gw2!:10 ms passed, stop waiting", c: "A short limit." },
+            { m: "gw2!:I'll count on my own", c: "Roughly." },
+            { m: "gw2>api:One order", c: "It goes through." }],
           fx: "Meera's order goes through. Each gateway now counts on its own, with the full limit: the idea you turned down for normal days. For a few minutes Ravi can reach 4,000 a second, but nobody who's within their limit is refused." }
       ],
       beats: [
@@ -274,13 +386,18 @@ CASE({
       ask: "It's sale day. Everyone is within their limit, but together they send 400,000 requests a second to servers built for 300,000. Now what?",
       opts: [
         { t: "Lower everyone's limit until it fits", red: ["api", "gw2", "meera"],
-          go: ["gws!:limits cut by a quarter", "api!x:still overloaded", "meera>lb:a payment", "lb>gw2:a payment", "gw2!x:refused"],
+          go: [{ m: "gws!:All limits cut by a quarter", c: "Everyone gets less." },
+            { m: "api!x:Still overloaded", c: "Hardly anything changed." },
+            { m: "meera>lb:A payment", c: "She is busy today." },
+            { m: "lb>gw2:A payment", c: "It reaches a gateway." },
+            { m: "gw2!x:Refused", c: "Over the lowered limit." }],
           fx: "The load hardly moves. With 500,000 customers active, the average is less than one request a second each, far below the limit of 100. A cut only hits the few who are busy today, so Meera's payment is refused while somebody's monthly report gets through." },
         { t: "Start more servers", red: ["api"],
-          go: ["api!:starting 100 more", "api!x:ready in 5 minutes"],
+          go: [{ m: "api!:Starting 100 more servers", c: "On the way." },
+            { m: "api!x:Ready in 5 minutes", c: "Too late for now." }],
           fx: "That's the right fix for the next sale. But new servers need minutes to start, and the ones you have are failing now." },
         { t: "Keep part of the servers for what matters, and refuse the rest first", best: true,
-          go: [["gw1>shed:monthly report", "gw2>shed:Meera's payment"], "shed!x:report: come back later", "shed>api:Meera's payment"],
+          go: PRIORITY,
           fx: "Once the servers are 80% busy, reports and exports are refused, and the last fifth is kept for payments and orders. As long as those fit in by themselves, nobody who pays or orders notices anything." }
       ],
       beats: [
@@ -295,13 +412,20 @@ CASE({
       ask: "You want to cut the standard plan from 100 to 50 requests a second. How do you roll that out?",
       opts: [
         { t: "Announce it by email, then switch it on for everyone", red: ["gw1", "gw2"],
-          go: ["gws!:limit is now 50", "meera>lb:her sale starts", "lb>gw2:her sale starts", "gw2!x:refused, for the first time"],
+          go: [{ m: "gws!:The limit is now 50", c: "On for everyone." },
+            { m: "meera>lb:Her sale starts", c: "A busy moment." },
+            { m: "lb>gw2:Her sale starts", c: "It reaches a gateway." },
+            { m: "gw2!x:Refused, for the first time", c: "She had no warning she saw." }],
           fx: "You did tell them. But many never read the email, and thousands of working shops break in the same minute. Your support team finds out first." },
         { t: "Switch it on for 1% of customers first", red: ["gw1"],
-          go: ["gw1!:1% get the new limit", "gw1!x:they find our mistake"],
+          go: [{ m: "gw1!:1% get the new limit", c: "A small group." },
+            { m: "gw1!x:They find our mistake", c: "By being refused." }],
           fx: "Better, and it's part of the answer. But those 1% find your mistake the hard way, and you still don't know who else would be hit." },
         { t: "Let it run silently first, and log who it would have refused", best: true,
-          go: ["rules>gws:50 a second, log only", "gws>log:would refuse Meera", "log!:4,200 customers", "rules>gws:on, for 1% at first"],
+          go: [{ m: "rules>gws:New limit: 50 a second, only log", c: "A week of watching." },
+            { m: "gws>log:This would have refused Meera", c: "Written down." },
+            { m: "log!:4,200 customers on the list", c: "Time to talk to them." },
+            { m: "rules>gws:Switch it on, for 1% at first", c: "Then in steps." }],
           fx: "For a week the new limit refuses nobody. You get a list of 4,200 customers who would have been hit, and you can talk to them, or change the limit, before it hurts." }
       ],
       beats: [
@@ -316,14 +440,23 @@ CASE({
   /* ---------- 4. Break ---------- */
   breaks: [
     { id: "shard", t: "One of the five Redis shards dies", red: ["redis", "gw1", "gw2"],
-      go: ["redis!x:shard 3 is gone", "gw1>redis:take 1 of Ravi's", "gw1!:10 ms, no answer", "gw1!:count on my own", "gw1>shed:let it through", "redis!:a copy takes over"],
+      go: [{ m: "redis!x:Shard 3 is gone", c: "A fifth of the buckets." },
+        { m: "gw1>redis:Take 1 of Ravi's tokens", c: "His bucket was there." },
+        { m: "gw1!:No answer after 10 ms", c: "It stops waiting." },
+        { m: "gw1!:I'll count on my own", c: "Roughly." },
+        { m: "gw1>shed:Let through", c: "The request goes on." },
+        { m: "redis!:A copy takes over", c: "Within seconds." }],
       ask: "A fifth of your customers have no bucket. What do they notice?",
       a: ["If it goes well, nothing. The gateway stops waiting after 10 milliseconds, lets the request through and counts roughly on its own.",
           "But my budget is 5 milliseconds for 99 out of 100 requests, and now a fifth of them wait 10. So after a few failures a gateway stops asking that shard, and sends one test request every second.",
           "A copy of the shard takes over within seconds. Its counts are slightly old, and a missing bucket starts full, so some customers get one extra burst. That's cheaper than refusing them."],
       line: "A broken limiter should cost me accuracy, not customers." },
     { id: "loop", t: "A blocked script tries again at once, in a loop", red: ["ravi", "gw1"],
-      go: ["ravi>lb:again, again, again", "lb>gw1:again, again, again", "gw1!:blocked for 1 more second", "gw1>lb:no, wait 1 second", "lb>ravi:no, wait 1 second"],
+      go: [{ m: "ravi>lb:Again, again, again", c: "No pause at all." },
+        { m: "lb>gw1:Again, again, again", c: "All on the gateways." },
+        { m: "gw1!:Blocked for 1 more second", c: "Answered from memory." },
+        { m: "gw1>lb:No, wait 1 second", c: "A cheap answer." },
+        { m: "lb>ravi:No, wait 1 second", c: "It says when to return." }],
       ask: "Nearly all of Ravi's requests are refused now. Why is he still a problem?",
       a: ["Saying no isn't free. Each refusal costs a connection, a key check and a trip to Redis, and he sends more than before.",
           "So after a few refusals in a row, the gateway blocks him for a whole second and answers from memory. Blocking him until his next token would hardly help, because that's only 10 milliseconds away. His tokens pile up meanwhile, so he still gets 100 a second on average.",
@@ -331,14 +464,20 @@ CASE({
       line: "A refusal has to be cheaper than the work, or the refusals take me down.",
       real: { t: "Cloudflare does this too. Once someone is over the limit, its servers remember the block until it ends, so they don't have to ask again.", u: "https://blog.cloudflare.com/counting-things-a-lot-of-different-things/" } },
     { id: "typo", t: "Someone sets a limit to 10 instead of 10,000", red: ["rules", "gw1", "gw2"],
-      go: ["rules>gws:limit: 10", ["gw1!x:everyone refused", "gw2!x:everyone refused"], "gws>log:refusals jump"],
+      go: [{ m: "rules>gws:The new limit is 10", c: "A typo." },
+        { m: ["gw1!x:Everyone is refused", "gw2!x:Everyone is refused"], c: "All 40 obey it." },
+        { m: "gws>log:Refusals jump", c: "The sign to watch." }],
       ask: "The new number reaches all 40 gateways within seconds. How do you keep a typo from becoming an outage?",
       a: ["Check the change before it leaves. An edit that cuts a limit by more than half needs a second person.",
           "Switch it on for 1% of customers first, and watch how many of their requests are refused. Not on one gateway: the other 39 keep filling the same buckets, so the mistake may not show. If refusals jump, take the change back automatically.",
           "Keep a switch that turns the limiter off for one customer or for everyone, and try it out now and then. A switch nobody has tested isn't one."],
       line: "My limiter can take down the API faster than any customer, so its settings get the same care as code." },
     { id: "clock", t: "One gateway's clock runs 30 seconds fast", red: ["gw2", "redis"],
-      go: ["gw2!:my clock says 9:00:30", "gw2>redis:30 seconds have passed", "redis!x:the bucket is full again", "gw1>redis:it's 9:00:00", "redis!x:time went backwards"],
+      go: [{ m: "gw2!:My clock says 9:00:30", c: "It runs fast." },
+        { m: "gw2>redis:30 seconds have passed", c: "Not true." },
+        { m: "redis!x:The bucket is full again", c: "A free burst." },
+        { m: "gw1>redis:It's 9:00:00", c: "A right clock." },
+        { m: "redis!x:Time seems to go backwards", c: "A careless script breaks." }],
       ask: "Buckets refill as time passes. What goes wrong if gateways send their own time?",
       a: ["The fast gateway claims that 30 seconds have passed, so the bucket fills up. Its customers get a free burst every time they land there.",
           "Then a gateway with the right time arrives, and time seems to run backwards. A careless script works out a negative refill, empties the bucket and refuses good customers.",
@@ -377,5 +516,32 @@ CASE({
     { id: "simple", q: "You have two weeks and two engineers. What do you ship?",
       weak: "The same design, with fewer servers.",
       strong: "One Redis with a copy, one short script, and a few lines in the gateway or in FastAPI middleware. That's enough up to about 60,000 requests a second. One limit per customer, a 10-millisecond timeout that lets requests through, and a refusal that says when to try again. The first week it only logs. Borrowed tokens, the load shedder and shares per region can wait until the numbers ask for them." }
-  ]
+  ],
+
+  /* ---------- questions people ask ---------- */
+  faq: {
+    watch: [
+      ["What is a token?", "A permission for one request. Tokens drip into a bucket, and each request takes one out."],
+      ["What is a gateway?", "A server in front of the API. Every request passes through one, so it can check who is calling."],
+      ["What does fail open mean?", "When the limiter breaks, requests are let through, not refused."]
+    ],
+    clarify: [
+      ["Which question matters most here?", "What happens when the limiter breaks. It changes the design, so choose before the outage."]
+    ],
+    size: [
+      ["Why are trips the problem, not memory?", "Every request needs an answer from Redis, while each customer needs only about 100 bytes."]
+    ],
+    decide: [
+      ["Why not count on each gateway by itself?", "A customer's requests can land on any of 40 gateways, so none of them sees the total."]
+    ],
+    break: [
+      ["Which failure should I mention first?", "Redis being gone. Every request depends on it, so say what the gateway answers then."]
+    ],
+    mock: [
+      ["What's a good first sentence?", "For example: \"The limiter runs on every request, so it must be fast and must never take the API down.\""]
+    ],
+    recall: [
+      ["What should I remember if I remember only three things?", "A token bucket per customer. Check and take as one step. Let requests through if Redis is gone."]
+    ]
+  }
 });
