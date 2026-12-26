@@ -317,7 +317,13 @@ CASE({
             { m: "gate!x:It is as big as 65 others", c: "The count says nothing about size." }],
           fx: "You can count a call before it starts, so nobody slips through. For a normal web service, that's the right way. But here, a call can have 500 tokens or 150,000. So a limit of 400 calls a minute can mean 200,000 tokens, or 60 million." },
         { t: "Set aside the most it can use, and give back the rest", best: true,
-          go: SETASIDE,
+          go: [{ m: "night>gate:2,000 calls at once", c: "The night job starts them together." },
+            { m: "gate>count:Set aside 2,500 for each", c: "The most each call can use is set aside first." },
+            { m: "count>gate:There's room for 400", c: "Only 400 calls fit into the limit." },
+            { m: "gate>a:400 calls", c: "Only those go out." },
+            { m: "gate>night:The others: wait", c: "The rest are told to come back." },
+            { m: "a>gate:300 tokens for each", c: "The answers are shorter than they might have been." },
+            { m: "gate>count:Give 200 back for each", c: "The unused part returns to the limit." }],
           fx: "The gateway estimates the question from its length: 2,000 tokens for a product text. The answer may have at most 500. So 2,500 are set aside before a call starts, in one step, in a counter that all copies of the gateway share. That's room for 400 calls, and the others wait. At the end, the provider sends the real numbers. An answer needs 300, so 200 go back." }
       ],
       beats: [
@@ -437,7 +443,7 @@ CASE({
         { m: "app!x:No answer", c: "Support is gone." }],
       ask: "Every new rule is with all six copies after five seconds. That's what we wanted. How do you make sure that a mistake isn't just as fast?",
       a: ["First, nobody saves a rule that has never worked. When Hana presses 'save', the gateway sends a test question to the new model, and one to its substitute. 'modle M' fails right there, and is never saved. A country outside Europe would pass that test, so for a new country, legal has to say yes first.",
-          "But a rule can work and still be bad, for example much too slow. So a change first goes to one of the six copies, for two minutes and at least 50 calls. With two or three, chance would decide. Many apps need an hour for that. If that copy has clearly more errors or later first words for this name than the others, the old rule comes back by itself.",
+          "But a rule can work and still be bad, for example much too slow. So a change first goes to one of the six copies, for two minutes and at least 50 calls. With only two or three calls, chance would decide. Many apps need an hour for that. If that copy has clearly more errors or later first words for this name than the others, the old rule comes back by itself.",
           "In an emergency, there's no time for that. So 'leave provider A', 'block this app' and 'this name can wait' are switches of their own. They're prepared and tried out, skip the two minutes, and are with every copy within five seconds. And every rule has a number, so 'back to 411' is one click, and just as fast."],
       line: "What reaches everyone in five seconds can break everyone in five seconds." },
     { id: "cut", t: "The answer stops in the middle of a sentence", red: ["a", "app"],
