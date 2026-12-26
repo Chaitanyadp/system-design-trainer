@@ -1,8 +1,62 @@
 // ChatGPT-style chat. The format is described in CLAUDE.md.
+// The messages of a good solution are used twice: in Watch and in Decide. m: the message, c: the caption.
+const STREAM = [
+  { m: "asha>api:Plan a week in Kerala", c: "Asha sends her question." },
+  { m: "api>model:Plan a week in Kerala", c: "The API passes it to a model server." },
+  { m: "model>api:Day 1:", c: "The model writes its first words." },
+  { m: "api>asha:Day 1:", c: "They appear on her screen at once." },
+  { m: "model>api:Kochi", c: "It writes the next word." },
+  { m: "api>asha:Kochi", c: "That appears too, while the rest is still being written." }
+];
+const OWNSTORE = [
+  { m: "api>work:Asha's question", c: "The API hands the question to a separate worker." },
+  { m: "work>model:Asha's question", c: "The worker asks the model." },
+  { m: "model>work:words", c: "The words come back to the worker, not to Asha's connection." },
+  { m: "work>live:pieces 1 to 120", c: "The worker saves them as numbered pieces in a shared store." },
+  { m: "phone>api:Send me answer 42, please", c: "Her phone asks for the same answer." },
+  { m: "live>api:pieces 1 to 120", c: "Any API server can read the pieces from the store." },
+  { m: "api>phone:pieces 1 to 120", c: "The phone gets everything written so far." }
+];
+const SAVEFIRST = [
+  { m: "asha>api:Plan a week in Kerala", c: "Asha sends her question." },
+  { m: "api>db:Save question 41", c: "It is written to the database first." },
+  { m: "api>work:Please answer question 41", c: "Only then does a worker start." },
+  { m: "work>live:Pieces, as they come", c: "The growing answer is kept in the live store." },
+  { m: "work>db:Save answer 42, complete", c: "The database gets the finished answer in one write." }
+];
+const SUMMARY = [
+  { m: "db>work:A summary, and all messages since", c: "The worker reads a summary of the older chat and every newer message." },
+  { m: "work>model:Same start as before, new end", c: "It sends that to the model, with the new question added at the end." },
+  { m: "model!:I have read this start before", c: "The model reuses its earlier work on the unchanged part." }
+];
+const WAITLINE = [
+  { m: "api>q:Question 41 joins the line", c: "Every model server is busy, so the question waits." },
+  { m: "q!:About 4 seconds to go", c: "Asha is told that she is in line." },
+  { m: "q>work:Your turn, question 41", c: "A place is free, and a worker takes it." },
+  { m: "work>model:The prompt", c: "The model starts writing." }
+];
+const SENTENCES = [
+  { m: "work>safe:Is the question all right?", c: "A small safety model looks at the question." },
+  { m: "safe>work:Yes", c: "It passes." },
+  { m: "model>work:Sentence 1", c: "The big model writes a sentence." },
+  { m: "work>safe:Is sentence 1 all right?", c: "The safety model reads it before Asha does." },
+  { m: "safe>work:Yes", c: "It passes." },
+  { m: "work>live:Sentence 1", c: "Only now can Asha see it." }
+];
+const REALSTOP = [
+  { m: "asha>api:Stop answer 42", c: "Stop is a message of its own." },
+  { m: "api>live:Leave a stop mark on 42", c: "The API notes it in the live store." },
+  { m: "live>work:Answer 42 was stopped", c: "The worker sees the mark before its next piece." },
+  { m: "work>model:Cancel", c: "The model stops writing, and its place is free." },
+  { m: "work>db:Save 42 as far as it got", c: "What was written is kept." }
+];
+
 CASE({
   id: "chatgpt",
   name: "ChatGPT-style chat",
   prompt: "Design a chat service like ChatGPT: people ask a question, the answer appears word by word, and every conversation is there when they come back.",
+  plain: true, // the long form: captions, longer labels and texts
+  pitch: 132,
 
   /* ---------- 1. Clarify ---------- */
   pick: 5,
@@ -58,10 +112,10 @@ CASE({
 
   /* ---------- Diagram ---------- */
   nodes: [
-    { id: "asha", k: "caller", c: 0, r: 1, t: ["Asha's", "laptop"], from: 0 },
+    { id: "asha", k: "caller", c: 0, r: 1, t: ["Asha's", "laptop"], s: "asks", from: 0 },
     { id: "api", k: "service", c: 1, r: 1, t: ["Chat", "API"], from: 0 },
-    { id: "model", k: "worker", c: 5, r: 1, t: ["Model", "servers"], from: 0 },
-    { id: "phone", k: "caller", c: 0, r: 2.15, t: ["Asha's", "phone"], from: 2 },
+    { id: "model", k: "worker", c: 5, r: 1, t: ["Model", "servers"], s: "write words", from: 0 },
+    { id: "phone", k: "caller", c: 0, r: 2.15, t: ["Asha's", "phone"], s: "her other device", from: 2 },
     { id: "live", k: "store", c: 2, r: 1, t: ["Live", "answers"], from: 2 },
     { id: "work", k: "worker", c: 3, r: 1, t: ["Answer", "workers"], from: 2 },
     { id: "db", k: "store", c: 1, r: 2.15, t: ["Chats"], from: 3 },
@@ -105,46 +159,93 @@ CASE({
   },
 
   /* ---------- Watch ---------- */
+  has: { screen: "Asha sees", live: "Live store", db: "Database" },
   watch: [
-    { t: "Ask, and stare at nothing", step: 0, on: ["asha", "api", "model"],
-      go: ["asha>api:Plan a week in Kerala", "api>model:Plan a week in Kerala", "model!:writing for 10 seconds", "model>api:the whole answer", "api>asha:the whole answer"],
-      say: "Asha asks for a week in Kerala. The model needs 10 seconds to write it, and she sees nothing until it's done. Most people would have left by then.",
+    { t: "Ask, and stare at nothing", step: 0, on: ["asha", "api", "model"], at: {"screen": "An empty chat", "live": "Nothing yet", "db": "Nothing yet"},
+      say: "Asha asks for a week in Kerala. The <b>model</b>, the program that writes the answer, needs 10 seconds, and she sees nothing until it's done. Most people would have left by then.",
+      go: [{ m: "asha>api:Plan a week in Kerala", c: "Asha sends her question.", see: { screen: "Her question, then a spinner" } },
+        { m: "api>model:Plan a week in Kerala", c: "The API passes it to the model." },
+        { m: "model!:Writing for 10 seconds", c: "The model writes the whole answer before sending anything." },
+        { m: "model>api:The whole answer", c: "It comes back in one piece." },
+        { m: "api>asha:The whole answer", c: "After 10 seconds, she finally sees something.", see: { screen: "The whole answer at once" } }],
+      why: "She waits for all of it before seeing any of it.",
+      tell: "Waiting for the full answer makes the first words too slow.",
       m: ["Time to the first words", "10 seconds"] },
-    { t: "Save the question first", on: ["db"],
-      go: ["asha>api:Plan a week in Kerala", "api>db:message 41"],
-      say: "Her question goes into the database before anything else happens. Whatever breaks after this, she never has to type it again.",
+    { t: "Save the question first", on: ["db"], at: {"screen": "An empty chat", "live": "Nothing yet", "db": "Nothing yet"},
+      say: "Her question goes into the <b>database</b> before anything else happens. Whatever breaks after this, she never has to type it again.",
+      go: [{ m: "asha>api:Plan a week in Kerala", c: "Asha sends her question.", see: { screen: "Her question" } },
+        { m: "api>db:Save question 41", c: "It is written to the database before anything else happens.", see: { db: "Question 41" } }],
+      why: "The question is safe from the start.",
+      tell: "I persist the message before calling the model.",
       m: ["Can the question be lost now?", "No"] },
-    { t: "Wait for a free place", on: ["q", "work"],
-      go: ["api>q:message 41", "q>work:message 41"],
-      say: "The model servers can only write so many answers at once. A short line in front of them hands Asha's question to a worker when there's room.",
+    { t: "Wait for a free place", on: ["q", "work"], at: {"screen": "Her question", "live": "Nothing yet", "db": "Question 41"},
+      say: "The model servers can only write so many answers at once. A short line, a <b>queue</b>, in front of them hands Asha's question to a <b>worker</b>, a program that looks after one answer, when there's room.",
+      go: [{ m: "api>q:Question 41 joins the line", c: "It waits in a short line." },
+        { m: "q>work:Your turn, question 41", c: "When a model server has room, a worker takes it." }],
+      why: "The model servers never get more than they can do.",
+      tell: "A queue in front of the model servers controls admission.",
       m: ["Asha waits", "0.1 seconds"] },
-    { t: "Remind the model", on: [], hot: ["db"],
-      go: ["db>work:summary + all since", "work>model:same start, new end"],
-      say: "The model remembers nothing between questions. So the worker sends what it needs: the instructions, a summary of the older part of this chat, and every message since.",
+    { t: "Remind the model", on: [], hot: ["db"], at: {"screen": "Her question", "live": "Nothing yet", "db": "Question 41, earlier chat"},
+      say: "The model remembers nothing between questions. So the worker sends what it needs: the instructions, a summary of the older part of this chat, and every message since. This is the <b>prompt</b>.",
+      go: [{ m: "db>work:A summary, and all messages since", c: "The worker reads what was said before." },
+        { m: "work>model:Same start as before, new end", c: "It sends that along with the new question." }],
+      why: "The model knows what 'it' refers to, without reading everything.",
+      tell: "I send a summary plus recent turns, and keep the prefix stable.",
       m: ["Tokens the model reads", "3,000, not 10,000"] },
-    { t: "Word by word", on: ["live"],
-      go: ["model>work:Day 1: Kochi", "work>live:pieces 1 to 4", "live>api:pieces 1 to 4", "api>asha:Day 1: Kochi"],
-      say: "The worker writes each piece into the live store, with a number on it. An API server reads it there and passes it on, so Asha starts reading after less than a second.",
+    { t: "Word by word", on: ["live"], at: {"screen": "Her question", "live": "Nothing yet", "db": "Question 41"},
+      say: "The worker writes each piece into the <b>live store</b>, a fast shared memory, with a number on it. An API server reads it there and passes it on, so Asha starts reading after less than a second.",
+      go: [{ m: "model>work:Day 1: Kochi", c: "The model writes the first words." },
+        { m: "work>live:Save them as pieces 1 to 4", c: "The worker stores them, each with a number.", see: { live: "Pieces 1 to 4" } },
+        { m: "live>api:Pieces 1 to 4", c: "An API server reads them from the store." },
+        { m: "api>asha:Day 1: Kochi", c: "Asha starts reading while the rest is still being written.", see: { screen: "Day 1: Kochi ..." } }],
+      why: "She reads while the model is still writing.",
+      tell: "I stream numbered chunks through Redis.",
       m: ["Time to the first words", "0.9 seconds"] },
-    { t: "Check it on the way", on: ["safe"],
-      go: ["model>work:the next sentence", "work>safe:the next sentence", "safe>work:fine", "work>live:pieces 5 to 20"],
-      say: "A small safety model reads each sentence before it's shown, together with what came before. If one fails, the answer stops there, and Asha gets a short note instead.",
+    { t: "Check it on the way", on: ["safe"], at: {"screen": "Day 1: Kochi ...", "live": "Pieces 1 to 4", "db": "Question 41"},
+      say: "A small <b>safety model</b> reads each sentence before it's shown, together with what came before. If one fails, the answer stops there, and Asha gets a short note instead.",
+      go: [{ m: "model>work:The next sentence", c: "The model writes on." },
+        { m: "work>safe:Is this sentence all right?", c: "A small safety model reads it first." },
+        { m: "safe>work:Yes", c: "It passes." },
+        { m: "work>live:Pieces 5 to 20", c: "Now it is stored, and Asha can see it.", see: { live: "Pieces 1 to 20", screen: "The first sentences" } }],
+      why: "Nothing is shown before it has passed.",
+      tell: "I moderate sentence by sentence while streaming.",
       m: ["Sentences checked", "All of them"] },
-    { t: "The laptop closes", on: [],
-      go: ["asha!x:laptop closed", "model>work:Day 4: Munnar", "work>live:pieces 21 to 300"],
+    { t: "The laptop closes", on: [], at: {"screen": "The first sentences", "live": "Pieces 1 to 20", "db": "Question 41"},
       say: "She shuts her laptop at the station. Nothing stops, because the worker never knew that she was reading. The answer keeps growing.",
+      go: [{ m: "asha!x:The laptop is closed", c: "Asha's connection is gone.", see: { screen: "Off" } },
+        { m: "model>work:Day 4: Munnar", c: "The model doesn't notice, and writes on." },
+        { m: "work>live:Pieces 21 to 300", c: "The worker keeps saving the pieces.", see: { live: "Pieces 1 to 300" } }],
+      why: "Writing the answer doesn't depend on anybody's connection.",
+      tell: "Generation is decoupled from the client connection.",
       m: ["Words lost", "0"] },
-    { t: "On the train, on her phone", on: ["phone"],
-      go: ["phone>api:answer 42, please", "live>api:pieces 1 to 300", "api>phone:pieces 1 to 300"],
+    { t: "On the train, on her phone", on: ["phone"], at: {"screen": "Phone: empty", "live": "Pieces 1 to 300", "db": "Question 41"},
       say: "Her phone asks for the same answer. It gets everything written so far, and then follows along live. If the train enters a tunnel, it asks again for 'everything after 300'.",
+      go: [{ m: "phone>api:Send me answer 42, please", c: "She opens the same chat on her phone." },
+        { m: "live>api:Pieces 1 to 300", c: "The API reads every piece from the live store." },
+        { m: "api>phone:Pieces 1 to 300", c: "The phone catches up, then follows along.", see: { screen: "Everything so far, on the phone" } }],
+      why: "Numbered pieces let any device pick up where it is.",
+      tell: "The client resumes from the last chunk number.",
       m: ["Devices that can read along", "All of hers"] },
-    { t: "Wrong direction? Stop", on: [],
-      go: ["phone>api:stop answer 42", "api>live:stop 42", "live>work:stop 42", "work>model:cancel", "work>db:42, as far as it got"],
+    { t: "Wrong direction? Stop", on: [], at: {"screen": "The answer, still growing", "live": "Pieces 1 to 300 and more", "db": "Question 41"},
       say: "It's planning hills, and she wanted beaches. Stop is a message of its own, so the model really stops, and its place is free for someone else.",
+      go: [{ m: "phone>api:Stop answer 42", c: "She presses Stop." },
+        { m: "api>live:Leave a stop mark on 42", c: "The API notes it in the live store." },
+        { m: "live>work:Answer 42 was stopped", c: "The worker sees the mark." },
+        { m: "work>model:Cancel", c: "The model stops writing." },
+        { m: "work>db:Save 42 as far as it got", c: "What was written is kept.", see: { db: "Question 41, part of answer 42" } }],
+      why: "A pressed button and a lost connection are told apart.",
+      tell: "Stop is an explicit cancel that reaches the model.",
       m: ["GPU time wasted", "Under a second"] },
-    { t: "Ninety days later", on: ["arch"],
-      go: ["db>arch:quiet for 90 days", "phone>api:open the Kerala chat", "api>db:the Kerala chat?", "arch>db:here it is", "db>api:the Kerala chat", "api>phone:the Kerala chat"],
-      say: "Nobody opened the chat for 90 days, so its text moved to cheap storage. When she looks for it before her trip, it's back within two seconds.",
+    { t: "Ninety days later", on: ["arch"], at: {"screen": "Her chat list", "live": "Nothing yet", "db": "The Kerala chat"},
+      say: "Nobody opened the chat for 90 days, so its text moved to cheap storage, the <b>archive</b>. When she looks for it before her trip, it's back within two seconds.",
+      go: [{ m: "db>arch:This chat was quiet for 90 days", c: "It moves to cheap storage.", see: { db: "Only its title" } },
+        { m: "phone>api:Open the Kerala chat", c: "Before her trip, she looks for it." },
+        { m: "api>db:Where is the Kerala chat?", c: "The database knows it was moved." },
+        { m: "arch>db:Here is its text", c: "It is fetched back.", see: { db: "The whole chat again" } },
+        { m: "db>api:The Kerala chat", c: "The database hands it to the API." },
+        { m: "api>phone:The Kerala chat", c: "She sees it again.", see: { screen: "The Kerala chat" } }],
+      why: "Old chats cost little and are still there.",
+      tell: "I move cold chats to object storage.",
       m: ["Chats she can still find", "All of them"] }
   ],
 
@@ -154,13 +255,20 @@ CASE({
       ask: "The model needs 10 seconds to write an answer. What does Asha see in the meantime?",
       opts: [
         { t: "A spinner, and then the whole answer", red: ["api", "asha"],
-          go: ["asha>api:Plan a week in Kerala", "api>model:Plan a week in Kerala", "model!:writing for 10 seconds", "asha!x:still nothing"],
+          go: [{ m: "asha>api:Plan a week in Kerala", c: "Asha asks." },
+            { m: "api>model:Plan a week in Kerala", c: "The model gets it." },
+            { m: "model!:Writing for 10 seconds", c: "Nothing is sent meanwhile." },
+            { m: "asha!x:Still nothing on the screen", c: "It feels broken." }],
           fx: "The simplest to build, and fine for something short, such as a title. But 10 seconds of nothing feels broken. She also can't see early that the answer is going the wrong way." },
         { t: "The page asks once a second for what's new", red: ["asha", "api"],
-          go: ["asha>api:anything new?", "api>asha:not yet", "asha>api:anything new?", "api>asha:12 more words", "asha!x:up to a second late"],
+          go: [{ m: "asha>api:Anything new?", c: "The page asks." },
+            { m: "api>asha:Not yet", c: "Nothing so far." },
+            { m: "asha>api:Anything new?", c: "A second later, it asks again." },
+            { m: "api>asha:12 more words", c: "Now there is something." },
+            { m: "asha!x:Up to a second late", c: "The asking itself costs time." }],
           fx: "It works on any network, and small requests like these are cheap. But asking once a second adds up to a second before the first words, and that's our whole limit. Asking ten times a second would fix it, but that's 3.5 million requests a second." },
         { t: "Keep the response open, and send words as the model writes them", best: true,
-          go: ["asha>api:Plan a week in Kerala", "api>model:Plan a week in Kerala", "model>api:Day 1:", "api>asha:Day 1:", "model>api:Kochi", "api>asha:Kochi"],
+          go: STREAM,
           fx: "Asha starts reading after a second, while the rest is still being written. Only the server has something to say here, so an ordinary web response that stays open is enough. The format is called server-sent events." }
       ],
       beats: [
@@ -174,13 +282,17 @@ CASE({
       ask: "Three seconds into the answer, Asha closes her laptop. What happens to the answer?",
       opts: [
         { t: "Stop the model, because nobody is reading", red: ["api", "model"],
-          go: ["asha!:laptop closed", "api>model:stop", "model!x:a third of an answer"],
+          go: [{ m: "asha!:The laptop is closed", c: "Nobody is reading." },
+            { m: "api>model:Stop", c: "So the API stops the model." },
+            { m: "model!x:Only a third of an answer", c: "It won't be there when she returns." }],
           fx: "It saves GPU time, and for typing suggestions it's right. But a train in a tunnel looks the same as a closed laptop. We were told that the answer has to be there when she comes back." },
         { t: "The API server finishes it anyway, and saves it at the end", red: ["api"],
-          go: ["asha!:laptop closed", "model>api:the rest", "api!x:crash, the words are gone"],
+          go: [{ m: "asha!:The laptop is closed", c: "Nobody is reading." },
+            { m: "model>api:The rest of the answer", c: "The API server keeps collecting it." },
+            { m: "api!x:The server crashes: words gone", c: "They were only in its memory." }],
           fx: "Better, and a careful release can even wait until the answers are done. But when that server crashes, all its answers are gone. And her phone lands on some other server, which has none of the words." },
         { t: "A separate worker writes it into a shared store, in numbered pieces", best: true,
-          go: ["api>work:Asha's question", "work>model:Asha's question", "model>work:words", "work>live:pieces 1 to 120", "phone>api:answer 42, please", "live>api:pieces 1 to 120", "api>phone:pieces 1 to 120"],
+          go: OWNSTORE,
           fx: "The worker doesn't know or care who's reading. Every piece has a number. So her phone can ask for all of them, and her laptop can say 'I have up to 120' and get the rest." }
       ],
       beats: [
@@ -195,13 +307,17 @@ CASE({
       ask: "When do you write Asha's question and the answer to the database?",
       opts: [
         { t: "Both together, when the answer is finished", red: ["work", "asha"],
-          go: ["asha>api:Plan a week in Kerala", "api>work:Asha's question", "work!x:crash", "asha!x:my question is gone"],
+          go: [{ m: "asha>api:Plan a week in Kerala", c: "Asha asks." },
+            { m: "api>work:Asha's question", c: "Nothing is saved yet." },
+            { m: "work!x:The worker crashes", c: "The question was only in memory." },
+            { m: "asha!x:My question is gone", c: "She has to type it again." }],
           fx: "One write for each exchange, and you never store half an answer. But if the worker dies on the way, the question is gone too, and Asha has to type it again." },
         { t: "The question at once, and the answer after every word", red: ["work"],
-          go: ["model>work:one more word", "work!x:14 million writes a second"],
+          go: [{ m: "model>work:One more word", c: "A word arrives." },
+            { m: "work!x:14 million writes a second", c: "Saving after every word is far too much." }],
           fx: "Nothing is ever lost. But at peak that's 14 million writes a second, each one on disk and out of date a moment later. Even one save a second for each answer makes 350,000. That's five times what two saves per exchange need, and it only helps if Redis and the worker fail together." },
         { t: "The question at once, and the answer when it's finished", best: true,
-          go: ["asha>api:Plan a week in Kerala", "api>db:message 41", "api>work:message 41", "work>live:pieces, as they come", "work>db:answer 42, complete"],
+          go: SAVEFIRST,
           fx: "The question is safe before a GPU starts. While the answer grows, the live store holds it. The database only gets two writes for each exchange." }
       ],
       beats: [
@@ -215,13 +331,16 @@ CASE({
       ask: "Asha's 22nd question is, 'Make it cheaper.' The model remembers nothing. What do you send it?",
       opts: [
         { t: "Only the new question", red: ["model"],
-          go: ["work>model:Make it cheaper.", "model!x:make what cheaper?"],
+          go: [{ m: "work>model:Make it cheaper.", c: "Only the new question is sent." },
+            { m: "model!x:Make what cheaper?", c: "The model has no idea." }],
           fx: "Cheap and fast. But every request starts from nothing, so the model has no idea what 'it' is. The conversation has to travel with the question." },
         { t: "The whole conversation, every time", red: ["model"],
-          go: ["db>work:all 42 messages", "work>model:all 42 messages", "model!x:10,000 tokens to read"],
+          go: [{ m: "db>work:All 42 messages", c: "Everything is read." },
+            { m: "work>model:All 42 messages", c: "Everything is sent." },
+            { m: "model!x:10,000 tokens to read first", c: "The first words come late." }],
           fx: "Right for a short chat, and that's where I'd start. Most of it can even be reused, because the start never changes. But after a break there's nothing to reuse, and the first words come too late. And all that text takes up room on the GPU until the answer is done, so fewer people fit." },
         { t: "The instructions, a summary of the older part, and every message since", best: true,
-          go: ["db>work:summary + all since", "work>model:same start, new end", "model!:I know this start"],
+          go: SUMMARY,
           fx: "The model gets what it needs, in 3,000 to 5,000 tokens. A new question only adds to the end. So the model servers can reuse the work they did on everything before it." }
       ],
       beats: [
@@ -236,13 +355,17 @@ CASE({
       ask: "On Monday at 9:00, twice as many people ask as the GPUs can answer. What do you do?",
       opts: [
         { t: "Send everything to the model servers and let them cope", red: ["model"],
-          go: ["work>model:twice what fits", "model!x:a line at every server", "asha>api:try again"],
+          go: [{ m: "work>model:Twice as much as fits", c: "Everything is sent on at once." },
+            { m: "model!x:A line forms at every server", c: "No one place decides who is first." },
+            { m: "asha>api:Try again", c: "People repeat their question, adding work." }],
           fx: "Model servers can keep a line of their own. But then there are hundreds of lines, and nobody can put paying users first across all of them. A question stuck at one server can't move to another that has room. People press 'try again', and that adds even more work." },
         { t: "Refuse whoever doesn't fit", red: ["api", "asha"],
-          go: ["asha>api:Plan a week in Kerala", "api>asha:full, try later", "asha!x:but I'm paying"],
+          go: [{ m: "asha>api:Plan a week in Kerala", c: "Asha asks." },
+            { m: "api>asha:We are full, try later", c: "She is turned away." },
+            { m: "asha!x:But I'm paying", c: "Who gets in is luck." }],
           fx: "The servers stay healthy. But it's luck who gets in, so a paying customer is refused in the same second as a free one is served." },
         { t: "Let questions wait in a short line, paying users first", best: true,
-          go: ["api>q:message 41", "q!:4 seconds to go", "q>work:message 41", "work>model:prompt"],
+          go: WAITLINE,
           fx: "The model servers only get what they can handle. Asha sees that she's in line. When the line gets too long, free users are offered a smaller, faster model." }
       ],
       beats: [
@@ -256,13 +379,18 @@ CASE({
       ask: "2 TB of new messages arrive every day, and people mostly open this week's chats. How do you store them?",
       opts: [
         { t: "One large database, with copies for reading", red: ["db"],
-          go: ["api>db:70,000 writes a second", "db!x:one machine takes them all"],
+          go: [{ m: "api>db:70,000 writes a second", c: "All of them go to one machine." },
+            { m: "db!x:One machine takes them all", c: "It runs out of room." }],
           fx: "It goes further than most people think, because opening chats is reading, and copies help with that. But every write goes through one machine, and at 70,000 a second plus 2 TB a day it runs out of room." },
         { t: "A new database for each month", red: ["db"],
-          go: ["api>db:everything goes to May", "db!x:May is full, April sleeps"],
+          go: [{ m: "api>db:Everything goes into May", c: "One database for the month." },
+            { m: "db!x:May is full, April is idle", c: "One does all the work." }],
           fx: "Old months are easy to pack away. But everyone writes to the current month, so one database does all the work while the others do nothing." },
         { t: "Split by person, and move quiet chats to cheap storage", best: true,
-          go: ["api>db:Asha's chats?", "db>api:titles and dates", "db>arch:quiet for 90 days", "arch>db:opened again"],
+          go: [{ m: "api>db:Which chats are Asha's?", c: "Her data is all in one place." },
+            { m: "db>api:Titles and dates", c: "One quick read." },
+            { m: "db>arch:Quiet for 90 days: move it", c: "Old text goes to cheap storage." },
+            { m: "arch>db:Opened again: bring it back", c: "It returns when she opens it." }],
           fx: "Everything of Asha's sits together, so her list of chats is one quick read. Chats that nobody has opened for 90 days move to file storage, and come back when she opens them." }
       ],
       beats: [
@@ -277,13 +405,17 @@ CASE({
       ask: "An answer may turn harmful halfway through. When do you check it?",
       opts: [
         { t: "When it's finished, before Asha sees any of it", red: ["asha", "work"],
-          go: ["model>work:the whole answer", "work!:checking", "asha!x:10 seconds of nothing"],
+          go: [{ m: "model>work:The whole answer", c: "The worker waits for all of it." },
+            { m: "work!:Checking it", c: "Then checks it." },
+            { m: "asha!x:10 seconds of nothing", c: "The silence is back." }],
           fx: "The safest choice, and for medical advice I might take it. But it brings back the 10 seconds of silence for everyone, because of a few bad answers." },
         { t: "Check only the question", red: ["model"],
-          go: ["work!:the question looks fine", "work>model:prompt", "model!x:drifts off halfway"],
+          go: [{ m: "work!:The question looks fine", c: "Only the question is checked." },
+            { m: "work>model:The prompt", c: "The model starts." },
+            { m: "model!x:It drifts off halfway", c: "Nobody is checking by then." }],
           fx: "Fast, and it stops the obvious cases. But a harmless question can lead to a harmful answer, and in a long chat someone can steer the model there step by step." },
         { t: "The question first, then the answer sentence by sentence", best: true,
-          go: ["work>safe:the question", "safe>work:fine", "model>work:sentence 1", "work>safe:sentence 1", "safe>work:fine", "work>live:sentence 1"],
+          go: SENTENCES,
           fx: "Asha gets each sentence as soon as it has passed, and the page types it out word by word. If a later one fails, the answer stops there, and she sees a short note instead." }
       ],
       beats: [
@@ -297,13 +429,16 @@ CASE({
       ask: "Asha sees that the answer is going the wrong way, and presses Stop. How does the model find out?",
       opts: [
         { t: "It doesn't. The page just stops showing words", red: ["model"],
-          go: ["asha!:pressed Stop", "model>work:still writing", "model!x:8 seconds for nobody"],
+          go: [{ m: "asha!:Pressed Stop", c: "The page stops showing words." },
+            { m: "model>work:Still writing", c: "The model never heard." },
+            { m: "model!x:8 seconds of work for nobody", c: "GPU time is wasted." }],
           fx: "It looks right to Asha. But the model goes on writing for nobody. At our size, those seconds add up to a lot of GPUs." },
         { t: "The page closes the connection, and we treat that as Stop", red: ["api"],
-          go: ["asha!:connection closed", "api!x:Stop, or a tunnel?"],
+          go: [{ m: "asha!:Connection closed", c: "The page just hangs up." },
+            { m: "api!x:Was that Stop, or a tunnel?", c: "The API can't tell." }],
           fx: "Many simple chat apps do it this way. But we decided that a lost connection must not stop the answer. From here, a tunnel and a Stop button look the same." },
         { t: "The page sends a separate 'stop' for this answer", best: true,
-          go: ["asha>api:stop answer 42", "api>live:stop 42", "live>work:stop 42", "work>model:cancel", "work>db:42, as far as it got"],
+          go: REALSTOP,
           fx: "The worker looks for a stop before it starts, and again before it writes each piece, so the GPU is free within a fraction of a second. What was written so far is kept. If she asks on at once, the next worker reads it from the live store, so her question can refer to it." }
       ],
       beats: [
@@ -318,21 +453,33 @@ CASE({
   /* ---------- 4. Break ---------- */
   breaks: [
     { id: "worker", t: "An answer worker dies in the middle of 200 answers", red: ["work", "live"],
-      go: ["work!x:crash", "live!:stuck at piece 120", "q!:41 is waiting again", "q>work:message 41", "work>live:try 2 starts", "live>work:pieces 1 to 120", "work>model:carry on from here", "work>live:pieces 121 onwards"],
+      go: [{ m: "work!x:The worker crashes", c: "It was writing 200 answers." },
+        { m: "live!:Answer stuck at piece 120", c: "No new pieces arrive." },
+        { m: "q!:Question 41 is waiting again", c: "It goes back in the line." },
+        { m: "q>work:Please take question 41", c: "Another worker gets it." },
+        { m: "work>live:Try 2 starts", c: "It announces itself, so try 1 is refused." },
+        { m: "live>work:Pieces 1 to 120", c: "It reads what was already written." },
+        { m: "work>model:Carry on from here", c: "The model continues the answer." },
+        { m: "work>live:Pieces 121 onwards", c: "Asha sees the text grow again." }],
       ask: "Asha is reading when the text stops growing. What does she see next?",
       a: ["A pause of a few seconds. Workers report every two seconds that they're alive. After six quiet seconds, their questions go back in the line, in front of the new ones.",
           "The next worker first announces its own try, then reads the 120 pieces from the live store. It gives them to the model as the start of the answer and asks it to carry on, so Asha simply sees the text grow again.",
           "The old worker may only have been cut off, and still be writing. So putting a question back in the line raises its try number in the database. After that, the live store and the database both refuse anything from an older try."],
       line: "The text so far lives outside the worker, so a crash costs seconds, not the answer." },
     { id: "gpu", t: "A third of the model servers go down", red: ["model", "q"],
-      go: ["model!x:a third is gone", "q!x:the line grows", "work>model:moved to other servers", "model!x:reads it all from the start"],
+      go: [{ m: "model!x:A third of the servers is gone", c: "Fewer can be served." },
+        { m: "q!x:The line grows", c: "Questions wait longer." },
+        { m: "work>model:Moved to other servers", c: "The other servers take over." },
+        { m: "model!x:They read it all from the start", c: "They have nothing to reuse." }],
       ask: "The other two thirds are healthy. Why does it feel worse than losing a third?",
       a: ["The servers that are left get half as much work again. And they've never seen the chats that moved to them, so they can't reuse anything and have to read each history from the start.",
           "Answers that were being written there aren't lost, because the workers hold the text so far. But another server has to read the whole prompt and that text before it can carry on. That's extra work at the worst moment.",
           "So take in less: a shorter line, the smaller model for free users, shorter answers. And make 'try again' wait a random time, or everyone comes back in the same second."],
       line: "Losing a third of the GPUs costs more than a third, so I cut demand before the rest falls over." },
     { id: "viral", t: "A new feature goes viral, and ten times as many people come", red: ["api", "db"],
-      go: ["asha>api:sign me up", "api>db:10 times the writes", "db!x:can't keep up"],
+      go: [{ m: "asha>api:Sign me up", c: "Far more people arrive." },
+        { m: "api>db:10 times as many writes", c: "Every one is saved." },
+        { m: "db!x:The database can't keep up", c: "It breaks before the GPUs do." }],
       ask: "You have enough GPUs for it. What breaks first?",
       a: ["The database. Ten times the people means 700,000 writes a second instead of 70,000. We split by person, so every part gets ten times its load. And adding parts means moving people's data while it's busy, which takes days.",
           "Move the writes that can wait into a queue: finished answers, titles, statistics, welcome emails. The live store keeps an answer until it's saved. Only signing in and saving questions stay on the direct path.",
@@ -340,7 +487,11 @@ CASE({
       line: "I decide which writes can wait before the day they all come at once.",
       real: { t: "Something like this happened to OpenAI. When its image feature launched, over 100 million people signed up in a week and database writes rose more than tenfold. That caused its one most serious PostgreSQL incident in twelve months.", u: "https://openai.com/index/scaling-postgresql/" } },
     { id: "empty", t: "The live store restarts, and it's empty", red: ["live"],
-      go: ["live!x:restarted, empty", "api!x:nothing to read", "work>live:the whole answer so far", "live>api:from piece 1", "api>asha:here it is again"],
+      go: [{ m: "live!x:Restarted, and empty", c: "The pieces are gone." },
+        { m: "api!x:Nothing to read", c: "Readers get nothing new." },
+        { m: "work>live:The whole answer so far", c: "The worker still has the text and writes it back." },
+        { m: "live>api:Everything from piece 1", c: "The API reads it again." },
+        { m: "api>asha:Here it is again", c: "The screen is filled anew." }],
       ask: "350,000 answers were being written. Which of them are lost?",
       a: ["None of the finished ones, because those are in the database. For the others, the worker still has the text in its own memory. Each write names the piece before it, so the worker notices that 120 is missing and writes everything back.",
           "Readers notice a small jump. The browser asks for 'everything after 120'. If that number doesn't exist yet, it gets the answer from the beginning and replaces what's on the screen.",
@@ -374,5 +525,33 @@ CASE({
     { id: "simple", q: "You have two weeks and two engineers. What do you ship?",
       weak: "The same design, with fewer servers.",
       strong: "FastAPI, Postgres and Redis, with a hosted model behind them. FastAPI streams the words with server-sent events, and a background worker writes them to a Redis stream, which numbers the pieces for me. From day one I'd keep three things: the question is saved first, the answer doesn't depend on the connection, and Stop really stops the model. The archive, the smaller model and splitting the database can wait." }
-  ]
+  ],
+
+  /* ---------- questions people ask ---------- */
+  faq: {
+    watch: [
+      ["What is a token?", "The small piece of text a model reads or writes, roughly three quarters of a word."],
+      ["What is the live store?", "A fast shared memory, such as Redis, that holds each answer while it is being written."],
+      ["What is a prompt?", "Everything sent to the model: instructions, earlier messages and the new question."],
+      ["What is a GPU?", "The expensive chip that runs the model. There are never enough."]
+    ],
+    clarify: [
+      ["Which question matters most here?", "What happens when somebody leaves mid-answer. It means writing must not depend on a connection."]
+    ],
+    size: [
+      ["Why count answers in progress?", "Each one stays open for about 10 seconds, so very many exist at the same moment."]
+    ],
+    decide: [
+      ["Why not send the words straight from the model to the browser?", "If that connection drops, the answer is lost. A store in between lets any device pick it up."]
+    ],
+    break: [
+      ["Which failure should I mention first?", "A worker dying mid-answer. The saved pieces show why the design holds."]
+    ],
+    mock: [
+      ["What's a good first sentence?", "For example: \"Answers take ten seconds, so the design is about streaming them and not losing them.\""]
+    ],
+    recall: [
+      ["What should I remember if I remember only three things?", "Save the question first. Write the answer into a shared store in numbered pieces. Stop is its own message."]
+    ]
+  }
 });
