@@ -1,8 +1,53 @@
 // YouTube. The format is described in CLAUDE.md.
+// The messages of a good solution are used twice: in Watch and in Decide. m: the message, c: the caption.
+const CUTUP = [
+  { m: "up>q:150 pieces of 4 seconds each", c: "The video is cut up, and each piece becomes a job." },
+  { m: "q>conv:Piece 1", c: "One machine takes the first piece." },
+  { m: "q>conv:Piece 2", c: "Another takes the second, at the same time." },
+  { m: "q>conv:Piece 150", c: "And so on, up to the last." },
+  { m: "conv>vids:150 finished pieces", c: "All are saved." }
+];
+const SIMPLEFIRST = [
+  { m: "conv>vids:Small, medium and large", c: "Three sizes, in a format every device knows." },
+  { m: "kofi!:I can watch it now", c: "It is online quickly." },
+  { m: "vids!:Watched in full 110 times", c: "It has become popular enough." },
+  { m: "orig>q:Its pieces once more", c: "The original is cut up again." },
+  { m: "q>conv:Now in the newer format", c: "This takes much more computing." },
+  { m: "conv>vids:A third less data", c: "Every later view saves data." }
+];
+const PIECEWISE = [
+  { m: "vids>kofi:The list of all pieces", c: "His player learns where each piece is." },
+  { m: "kofi>vids:Piece 1, large", c: "It asks for one piece at a time." },
+  { m: "kofi!:The network gets slow", c: "The player notices." },
+  { m: "kofi>vids:Piece 9, small", c: "So it asks for a smaller size." },
+  { m: "kofi>vids:Piece 12, large", c: "When the network is better, it goes back up." }
+];
+const EDGECACHE = [
+  { m: "kofi>near:Piece 13, large", c: "The player asks a cache close by." },
+  { m: "near>vids:I don't have piece 13", c: "The cache asks the far data center." },
+  { m: "vids>near:Here is piece 13", c: "The piece travels the long way once." },
+  { m: "near>kofi:Here is piece 13", c: "Kofi gets it." },
+  { m: "near!:Keeps a copy", c: "The next viewer gets it from here." }
+];
+const SCREEN = [
+  { m: "q>check:Picture and sound", c: "The pieces are also checked while they are converted." },
+  { m: "check!:A film somebody owns? No", c: "It is compared with known films and music." },
+  { m: "check!:Something not allowed? No", c: "Another check." },
+  { m: "check>vids:It may be shown", c: "Only now do others see it." }
+];
+const TWOCOUNTS = [
+  { m: "kofi>plays:I watched 31 seconds", c: "The player reports the view." },
+  { m: "plays>counts:1,000 views at once", c: "Views are added up in bunches." },
+  { m: "counts!:Quick number: 40,312", c: "This is shown under the video." },
+  { m: "counts!:At night: 38,905", c: "The careful count, without fakes." }
+];
+
 CASE({
   id: "youtube",
   name: "YouTube",
   prompt: "Design YouTube: somebody uploads a video, and a minute later the whole world can watch it, without waiting and without stopping.",
+  plain: true, // the long form: captions, longer labels and texts
+  pitch: 132,
 
   /* ---------- 1. Clarify ---------- */
   pick: 5,
@@ -58,14 +103,14 @@ CASE({
 
   /* ---------- Diagram ---------- */
   nodes: [
-    { id: "zoe", k: "caller", c: 0, r: 0, t: ["Zoe"], from: 0 },
+    { id: "zoe", k: "caller", c: 0, r: 0, t: ["Zoe"], s: "uploads", from: 0 },
     { id: "up", k: "service", c: 1.3, r: 0, t: ["Upload"], from: 0 },
     { id: "q", k: "queue", c: 2.6, r: 0, t: ["Pieces", "to do"], from: 1 },
     { id: "conv", k: "worker", c: 3.9, r: 0, t: ["Converters"], from: 0 },
     { id: "orig", k: "store", c: 1.3, r: 1.05, t: ["Originals"], from: 0 },
     { id: "check", k: "service", c: 2.6, r: 1.05, t: ["Checks"], from: 5 },
     { id: "vids", k: "store", c: 3.9, r: 1.05, t: ["Finished", "pieces"], from: 0 },
-    { id: "kofi", k: "caller", c: 0, r: 2.15, t: ["Kofi's", "player"], from: 0 },
+    { id: "kofi", k: "caller", c: 0, r: 2.15, t: ["Kofi's", "player"], s: "watches", from: 0 },
     { id: "near", k: "store", c: 2, r: 2.15, t: ["Cache", "nearby"], from: 4 },
     { id: "plays", k: "queue", c: 1.3, r: 3.25, t: ["Views,", "one by one"], from: 6 },
     { id: "counts", k: "store", c: 2.6, r: 3.25, t: ["Counts"], from: 6 }
@@ -103,40 +148,74 @@ CASE({
   /* ---------- Watch ---------- */
   watch: [
     { t: "One machine, one video", step: 0, on: ["zoe", "up", "orig", "conv", "vids", "kofi"],
-      go: ["zoe>up:10 minutes of video", "up>orig:700 MB", "up>conv:the whole video", "conv!:10 minutes later", "conv>vids:one file", "vids>kofi:one file"],
-      say: "Zoe shows how to fix a bicycle chain. Her phone makes a file of 700 MB that many devices can't play. One machine converts it, and that takes about as long as the video. If it dies after nine minutes, it starts again.",
+      say: "Zoe shows how to fix a bicycle chain. Her phone makes a file of 700 MB that many devices can't play. One machine <b>converts</b> it, rewrites it in a form they can play, and that takes about as long as the video. If it dies after nine minutes, it starts again.",
+      go: [{ m: "zoe>up:A video of 10 minutes", c: "Zoe uploads from her phone." },
+        { m: "up>orig:The original, 700 MB", c: "It is saved exactly as it came." },
+        { m: "up>conv:The whole video", c: "One machine has to convert it." },
+        { m: "conv!:10 minutes later", c: "That takes about as long as the video." },
+        { m: "conv>vids:One finished file", c: "The result is saved." },
+        { m: "vids>kofi:One file", c: "Only now can Kofi watch." }],
+      why: "One machine for a whole video is slow and fragile.",
+      tell: "Converting a whole file on one machine is too slow.",
       m: ["Ready after", "10 minutes"] },
     { t: "150 pieces at once", step: 1, on: ["q"],
-      go: ["up>q:150 pieces of 4 seconds", "q>conv:piece 1", "q>conv:piece 2", "q>conv:piece 150", "conv>vids:150 finished pieces"],
-      say: "Now the video is cut into 150 pieces of four seconds. Each goes to another machine, and all of them work at the same time. If one machine dies, one piece is done again. After 20 seconds, everything is ready.",
+      say: "Now the video is cut into 150 <b>pieces</b> of four seconds. Each goes into a <b>queue</b>, a waiting line of jobs, and from there to its own machine. All of them work at the same time. If one dies, one piece is done again. After 20 seconds, everything is ready.",
+      go: CUTUP,
+      why: "Many machines share the work, and a failure costs one piece.",
+      tell: "I split the video into pieces and convert them at the same time.",
       m: ["Ready after", "20 seconds"] },
     { t: "First what works everywhere", step: 2, on: [],
-      go: ["conv>vids:small, medium, large", "kofi!:can watch now", "vids!:110 full views", "orig>q:the pieces once more", "q>conv:now the better format", "conv>vids:a third smaller"],
       say: "First, each piece is made in three sizes, in an old format that every device knows. A newer format needs a third less data, but five times as much computing. So a video only gets it when enough people watch.",
+      go: SIMPLEFIRST,
+      why: "The expensive work is spent where it pays off.",
+      tell: "Cheap formats first, the efficient one for popular videos.",
       m: ["Worth it after", "110 full views"] },
     { t: "The player chooses", step: 3, on: [],
-      go: ["vids>kofi:list of all pieces", "kofi>vids:piece 1, large", "kofi!:the network gets slow", "kofi>vids:piece 9, small", "kofi>vids:piece 12, large"],
-      say: "Kofi watches on the train. His player gets a list of the pieces, and asks for one after the other. Before the tunnel, the network gets slow, so it takes the small size. The picture is less sharp for a while, but it never stops.",
+      say: "Kofi watches on the train. His <b>player</b>, the part of the app that shows video, gets a list of the pieces, and asks for one after the other. Before the tunnel, the network gets slow, so it takes the small size. The picture is less sharp for a while, but it never stops.",
+      go: PIECEWISE,
+      why: "Each piece can come in a different size.",
+      tell: "The player picks the quality piece by piece, called adaptive bitrate.",
       m: ["Times the video stopped", "0"] },
     { t: "From around the corner", on: ["near"],
-      go: ["kofi>near:piece 13, large", "near>vids:I don't have it", "vids>near:piece 13", "near>kofi:piece 13", "near!:keeps a copy"],
-      say: "The data center is 3,000 kilometers away. So there are caches close to the viewers, in the networks of their internet providers. The first one who asks has to wait a little. For the next 5,000 in this city, the piece is already there.",
+      say: "The data center is 3,000 kilometers away. So there are <b>caches</b>, servers that keep copies, close to the viewers, in the networks of their internet providers. The first one who asks has to wait a little. For the next 5,000 in this city, the piece is already there.",
+      go: EDGECACHE,
+      why: "Popular pieces travel the long way only once.",
+      tell: "A CDN, a network of caches, serves the pieces from close to the viewer.",
       m: ["Pieces from nearby", "95 of 100"] },
     { t: "A look before it goes online", on: ["check"],
-      go: ["q>check:picture and sound", "check!:a known film? no", "check!:something bad? no", "check>vids:may be shown"],
       say: "While the pieces are being converted, they're also compared with films and music that somebody owns, and checked for things that aren't allowed. Zoe's video is fine. It costs her no time, because both happen side by side.",
+      go: SCREEN,
+      why: "Nothing is public before it has been checked.",
+      tell: "Checks run alongside converting, and nothing is public until they pass.",
       m: ["Extra time for Zoe", "0 seconds"] },
     { t: "Count without slowing down", on: ["plays", "counts"],
-      go: ["kofi>plays:watched 31 seconds", "plays>counts:1,000 views at once", "counts!:40,312 views"],
       say: "After half a minute, or at the end of a shorter clip, Kofi's player sends a message: somebody has watched this. The messages are collected and added up every few seconds. The number under the video is a little late, and nobody minds.",
+      go: [{ m: "kofi>plays:I watched 31 seconds", c: "The player sends a message about the view." },
+        { m: "plays>counts:1,000 views at once", c: "Messages are collected and added up." },
+        { m: "counts!:40,312 views", c: "The number under the video moves on." }],
+      why: "Counting never slows the video down.",
+      tell: "View events go to a queue and are aggregated.",
       m: ["Behind by", "10 seconds"] },
     { t: "The right number comes at night", on: [],
-      go: ["plays!:all lines are still there", "plays>counts:without the fakes", "counts!:38,905 views"],
       say: "At night, the same messages are counted again, slowly and carefully. Programs that only pretend to watch are taken out. This number decides how much Zoe earns. So there are two: a quick one for show, and a right one for money.",
+      go: [{ m: "plays!:Every view message is still there", c: "They were all kept." },
+        { m: "plays>counts:All of them, without the fakes", c: "Programs that pretend to watch are removed." },
+        { m: "counts!:38,905 views", c: "This number is the one that pays." }],
+      why: "Speed and accuracy are handled separately.",
+      tell: "A batch job recounts from the raw events.",
       m: ["Taken out", "1,407 views"] },
     { t: "Three years later", on: [],
-      go: ["vids!:no views for 90 days", "vids!:only the small size stays", "kofi>near:piece 1", "near>vids:piece 1", "vids>near:small, but at once", "vids!:ten views in a day", "orig>q:make the others again", "q>conv:piece 1"],
-      say: "Three years later, nobody has watched it for 90 days. So the large sizes are deleted. The original stays, and one small version. Whoever comes now can watch that at once. When ten people come in a day, the others are made again from the original.",
+      say: "Three years later, nobody has watched it for 90 days. So the large sizes are deleted. The <b>original</b>, the file as Zoe sent it, stays on cheap storage, and one small version on fast storage. Whoever comes now can watch that at once. When ten people come in a day, the others are made again from the original.",
+      go: [{ m: "vids!:No views for 90 days", c: "Nobody is watching it any more." },
+        { m: "vids!:Only the small size stays", c: "The large sizes are deleted to save space." },
+        { m: "kofi>near:Piece 1, please", c: "Much later, somebody presses play." },
+        { m: "near>vids:Piece 1, please", c: "The cache has to fetch it." },
+        { m: "vids>near:The small one, at once", c: "It can be watched straight away." },
+        { m: "vids!:Ten views in a day", c: "It is wanted again." },
+        { m: "orig>q:Make the large sizes again", c: "The original is still there." },
+        { m: "q>conv:Piece 1", c: "The machines rebuild them." }],
+      why: "Storage shrinks without losing anything for good.",
+      tell: "I drop the large sizes of old videos and make them again when needed.",
       m: ["Fast storage for it", "50 MB, not 800 MB"] }
   ],
 
@@ -146,13 +225,19 @@ CASE({
       ask: "Zoe's phone makes a file that many devices can't play. It has to be converted, and that takes about as long as the video. How do you get it online within a minute?",
       opts: [
         { t: "One machine converts the whole video", red: ["conv"],
-          go: ["up>conv:the whole video", "conv!:minute 9 of 10", "conv!x:dies", "conv!:starts again"],
+          go: [{ m: "up>conv:The whole video", c: "One machine gets all of it." },
+            { m: "conv!:At minute 9 of 10", c: "Nearly done." },
+            { m: "conv!x:The machine dies", c: "Everything done so far is lost." },
+            { m: "conv!:Starts again", c: "From the beginning." }],
           fx: "Simple, and for clips of 30 seconds I'd do it. But a film of two hours takes two hours. And the longer it runs, the more likely it is that something goes wrong. After a crash, it starts again at the first second." },
         { t: "One very large machine for each video", red: ["conv"],
-          go: ["up>conv:the whole video", "conv!:16 cores, 1 minute", "up>conv:a film of 2 hours", "conv!x:still 12 minutes"],
+          go: [{ m: "up>conv:The whole video", c: "A very large machine gets it." },
+            { m: "conv!:16 cores, 1 minute", c: "A short video is quick." },
+            { m: "up>conv:A film of 2 hours", c: "A long one arrives." },
+            { m: "conv!x:Still 12 minutes", c: "Bigger machines don't keep up." }],
           fx: "The usual programs can use many cores at once, so without any cutting it's already ten times as fast. But it doesn't go on like that: at some point, more cores don't help with one video. Films still take long, and a crash still costs everything." },
         { t: "Cut it into pieces of four seconds, and convert them all at the same time", best: true,
-          go: ["up>q:150 pieces of 4 seconds", "q>conv:piece 1", "q>conv:piece 2", "q>conv:piece 150", "conv>vids:150 finished pieces"],
+          go: CUTUP,
           fx: "Most pictures in a video only say what has changed. Each piece starts with a whole one, so it can be converted and played without the others. One takes about four seconds, and with fetching, waiting and saving, all 150 are done after 20. A crash costs one piece. And they can start while Zoe is still uploading." }
       ],
       beats: [
@@ -167,13 +252,18 @@ CASE({
       ask: "A newer format needs a third less data for the same picture, but five times as much computing. Which videos get it?",
       opts: [
         { t: "All of them, in all sizes, right away", red: ["conv"],
-          go: ["q>conv:both formats, all sizes", "conv!x:180,000 machines busy", "vids!:watched by 12 people"],
+          go: [{ m: "q>conv:Both formats, all sizes", c: "Everything for every video." },
+            { m: "conv!x:180,000 machines busy", c: "The cost is enormous." },
+            { m: "vids!:Watched by 12 people", c: "Most of that work is never used." }],
           fx: "Then everybody gets the best version from the first second. It would even pay, because data is so expensive. But 180,000 machines are busy, and not 30,000, mostly for videos that a handful of people will see. The few popular ones alone bring nearly all of the saving." },
         { t: "Each version only when somebody asks for it", red: ["conv", "kofi"],
-          go: ["kofi>vids:piece 1, large", "vids!:I don't have it", "q>conv:piece 1, quickly!", "kofi!x:waits"],
+          go: [{ m: "kofi>vids:Piece 1, large", c: "Kofi presses play." },
+            { m: "vids!:I don't have it yet", c: "Nothing was prepared." },
+            { m: "q>conv:Piece 1, quickly!", c: "It has to be made now." },
+            { m: "kofi!x:Waits", c: "The video doesn't start." }],
           fx: "Then nothing's made for nothing. For old videos that are rarely opened, I'd do it. But a piece takes about as long to make as to watch. So the first viewers of each new video wait, and wait again after each change of size. And for a video like Zoe's, that saves less than a cent." },
         { t: "Three simple versions for all, and the expensive ones when enough people watch", best: true,
-          go: ["conv>vids:small, medium, large", "kofi!:can watch now", "vids!:110 full views", "orig>q:the pieces once more", "q>conv:now the better format", "conv>vids:a third smaller"],
+          go: SIMPLEFIRST,
           fx: "Every device plays the old format, and it's made quickly. The new one costs about 4 cents for Zoe's video. It saves 75 MB each time somebody watches all of it, and that's worth about 0.04 cents. So it pays after about 110 full views. Famous channels get it right away." }
       ],
       beats: [
@@ -188,13 +278,19 @@ CASE({
       ask: "Kofi watches on a train. His network is good, then bad, and gone for a few seconds in a tunnel. What does he get?",
       opts: [
         { t: "One file in good quality, from start to end", red: ["kofi"],
-          go: ["vids>kofi:the large version", "kofi!:the network gets slow", "kofi!x:stops and loads"],
+          go: [{ m: "vids>kofi:The large version", c: "One file from start to end." },
+            { m: "kofi!:The network gets slow", c: "The file is too big for it." },
+            { m: "kofi!x:Stops and loads", c: "He stares at a spinner." }],
           fx: "At home with a fast line, that's perfect, and no player is simpler. But the file needs 5 megabits a second, and on the train there's sometimes only one. So the picture stops every few seconds. Kofi could change to a smaller file, but he'd have to do it himself, again and again." },
         { t: "Our servers measure his line, and send what fits", red: ["vids"],
-          go: ["vids!:measures Kofi's line", "vids>kofi:medium", "kofi!:a tunnel", "vids!:notices it later", "kofi!x:stops"],
+          go: [{ m: "vids!:Measures Kofi's line", c: "The server guesses." },
+            { m: "vids>kofi:Medium", c: "It sends what seemed right." },
+            { m: "kofi!:A tunnel", c: "The network drops." },
+            { m: "vids!:Notices it later", c: "The server is behind." },
+            { m: "kofi!x:Stops", c: "The video halts." }],
           fx: "That can work, and video calls do something like it. But our side would have to remember 80 million viewers at the same time. And it only notices the tunnel when nothing comes back. The player knows more: it sees how many seconds it still has." },
         { t: "The player asks for one piece after the other, each in the size that fits", best: true,
-          go: ["vids>kofi:list of all pieces", "kofi>vids:piece 1, large", "kofi!:the network gets slow", "kofi>vids:piece 9, small", "kofi>vids:piece 12, large"],
+          go: PIECEWISE,
           fx: "The player keeps about 30 seconds in store. If that shrinks, the next piece is a smaller one. If it grows, a larger one. The pieces are ordinary files, so any web server or cache can deliver them, without knowing who Kofi is." }
       ],
       beats: [
@@ -208,13 +304,16 @@ CASE({
       ask: "In the evening, more than 80 million people watch at the same time. Even if all of them got the new format, that's about 170 terabits a second. Where does it come from?",
       opts: [
         { t: "From our data centers, over very thick lines", red: ["vids", "kofi"],
-          go: ["kofi>vids:piece 13", "vids!x:170 terabits a second", "kofi!x:waits"],
+          go: [{ m: "kofi>vids:Piece 13", c: "Every viewer asks the data center." },
+            { m: "vids!x:170 terabits a second", c: "Far more than its lines carry." },
+            { m: "kofi!x:Waits", c: "The video stalls." }],
           fx: "Every video is in one place, and nothing is ever out of date. But all the data goes through a few lines across the world, and those are the most expensive ones. Kofi is 3,000 kilometers away, so each piece takes longer. And each fault on the way hits millions." },
         { t: "Copies of everything, everywhere", red: ["vids"],
-          go: ["vids!:2 petabytes a day", "vids!x:times 1,000 places"],
+          go: [{ m: "vids!:2 petabytes a day", c: "Everything new." },
+            { m: "vids!x:Times 1,000 places", c: "Copying it everywhere is far too much." }],
           fx: "Then everything is always nearby. A film service with a few thousand titles comes closer to that. But here, 2 petabytes of finished pieces are added every day. A thousand places would each have to keep all of it, and most videos would never be watched there." },
         { t: "Caches near the viewers, which keep what's watched there", best: true,
-          go: ["kofi>near:piece 13, large", "near>vids:I don't have it", "vids>near:piece 13", "near>kofi:piece 13", "near!:keeps a copy"],
+          go: EDGECACHE,
           fx: "The first viewer in a city fetches the piece from far away, and the cache keeps it. What nobody asks for is thrown out after a while. Since most people watch the same few videos, 95 of 100 pieces come from around the corner. Only 5 go through the long lines." }
       ],
       beats: [
@@ -229,13 +328,18 @@ CASE({
       ask: "Among 500 hours a minute, there are stolen films, and things that nobody should see. When may others watch a new video?",
       opts: [
         { t: "At once. We take it down if somebody complains", red: ["vids", "kofi"],
-          go: ["conv>vids:everything's ready", "vids!:a stolen film", "vids!:2 million views", "kofi!x:only now, a complaint"],
+          go: [{ m: "conv>vids:Everything is ready", c: "It goes online at once." },
+            { m: "vids!:It's a stolen film", c: "Nobody has looked." },
+            { m: "vids!:2 million views", c: "People watch it." },
+            { m: "kofi!x:Only now, a complaint", c: "Far too late." }],
           fx: "Nobody has to wait, and most uploads are harmless. But the few that aren't can spread fast. A stolen film has two million views before its owner finds it. And some things shouldn't be seen even by the first hundred people." },
         { t: "After a person has watched it", red: ["zoe", "vids"],
-          go: ["vids!:waits for a person", "vids!x:30,000 hours every hour", "zoe!x:waits for days"],
+          go: [{ m: "vids!:Waits for a person", c: "Every video is queued for review." },
+            { m: "vids!x:30,000 hours arrive every hour", c: "Nobody can watch that much." },
+            { m: "zoe!x:Waits for days", c: "Her video isn't online." }],
           fx: "People understand jokes, and what belongs together. For a small site, I'd do it. But 30,000 hours of video arrive every hour. Just to watch them, 30,000 people would have to work at any time of the day. With shifts, that's about 130,000." },
         { t: "After an automatic check, which runs while the video is being converted", best: true,
-          go: ["q>check:picture and sound", "check!:a known film? no", "check!:something bad? no", "check>vids:may be shown"],
+          go: SCREEN,
           fx: "Each piece gets a kind of fingerprint, which is compared with films and music that somebody owns. A model looks for things that aren't allowed. Clear cases are stopped, clear good ones go online, and the few doubtful ones wait for a person. Players only get the list of a video when all its pieces are there and the check has said yes. So 'online' isn't a step that could get lost." }
       ],
       beats: [
@@ -249,13 +353,17 @@ CASE({
       ask: "A new video gets two million views in an hour. How do you count them?",
       opts: [
         { t: "Add one in the database for each view", red: ["vids"],
-          go: ["kofi>near:piece 1", "near>vids:one more view", "vids!x:one row, 555 a second"],
+          go: [{ m: "kofi>near:Piece 1", c: "A view starts." },
+            { m: "near>vids:One more view", c: "Each view is added at once." },
+            { m: "vids!x:One row, 555 changes a second", c: "One row can't take that." }],
           fx: "Always up to date, and for nearly all videos it's fine. But this one gets 555 views a second, and all of them change the same number, one after the other. You could split it over a hundred rows. But it's still just a number. Somebody who presses 'reload' a hundred times makes a hundred views, and nobody can take them out later." },
         { t: "Each cache counts for itself, and reports once a minute", red: ["near"],
-          go: ["near!:512 views in memory", "near!x:crashes", "near!:who were they?"],
+          go: [{ m: "near!:512 views in memory", c: "Each cache keeps a count." },
+            { m: "near!x:The cache crashes", c: "The memory is gone." },
+            { m: "near!:Who were they?", c: "The views can't be recovered." }],
           fx: "That takes away the crowd, and for a number that's only for show, it's good. But a crash loses a minute of views. And all you have later is a number. If a program has watched the video 100,000 times, you can't take that out anymore." },
         { t: "Write down every view, and add them up twice: quickly for show, carefully for money", best: true,
-          go: ["kofi>plays:watched 31 seconds", "plays>counts:1,000 views at once", "counts!:quick: 40,312", "counts!:at night: 38,905"],
+          go: TWOCOUNTS,
           fx: "Each view is a line in a long log: which video, who, how long. A program adds up thousands of them at once, every few seconds. That's the number under the video. At night, the same log is counted again, without fakes, and without messages that came twice." }
       ],
       beats: [
@@ -269,13 +377,19 @@ CASE({
       ask: "Every day, 5 petabytes are added. Most old videos are hardly ever watched. What do you throw away?",
       opts: [
         { t: "Nothing. Storage is cheap", red: ["vids"],
-          go: ["vids!:5 petabytes every day", "vids!x:5,500 after 3 years"],
+          go: [{ m: "vids!:5 petabytes every day", c: "Everything is kept." },
+            { m: "vids!x:5,500 after 3 years", c: "Petabytes, mostly never watched." }],
           fx: "Then you never delete the wrong thing, and in the first year I'd do it. But after three years, that's 5,500 petabytes, and most of it hasn't been opened for months. Cheaper disks help. But of every 7 GB, 3 can be made again from the other 4. Why pay for them forever?" },
         { t: "The originals, because no viewer ever sees them", red: ["orig"],
-          go: ["orig!:the largest files", "orig!x:deleted", "conv!:a new format comes", "conv!x:made from a copy"],
+          go: [{ m: "orig!:The largest files", c: "No viewer sees them." },
+            { m: "orig!x:Deleted", c: "To save space." },
+            { m: "conv!:A new format comes", c: "Everything has to be converted again." },
+            { m: "conv!x:Made from a copy", c: "Quality gets worse." }],
           fx: "They're the largest files, and nobody ever watches one. But they're the only thing that can't be made again. When a new format comes, you'd have to convert from a version that has already lost some of the picture, and it gets worse each time." },
         { t: "The large sizes of videos that nobody watches. They can be made again", best: true,
-          go: ["vids!:no views for 90 days", "vids!:only the small size stays", "orig!:stays, on cheap storage"],
+          go: [{ m: "vids!:No views for 90 days", c: "Nobody watches it." },
+            { m: "vids!:Only the small size stays", c: "The rest is deleted." },
+            { m: "orig!:Stays, on cheap storage", c: "So the large sizes can be made again." }],
           fx: "The original moves to cheap storage that needs a few minutes to answer. One small size stays ready, so whoever opens the video can watch at once. The larger ones are made again from the original when ten people come in a day. For a single visitor, that would cost seven times as much as the view." }
       ],
       beats: [
@@ -289,28 +403,42 @@ CASE({
   /* ---------- 4. Break ---------- */
   breaks: [
     { id: "star", t: "A star uploads, and everybody presses play in the same second", red: ["near", "vids"],
-      go: ["kofi>near:piece 1", "near!:4,000 want piece 1", "near>vids:piece 1, 4,000 times", "vids!x:from 1,000 cities at once"],
+      go: [{ m: "kofi>near:Piece 1", c: "Everyone presses play." },
+        { m: "near!:4,000 people want piece 1", c: "The cache doesn't have it yet." },
+        { m: "near>vids:Piece 1, 4,000 times", c: "It passes every request on." },
+        { m: "vids!x:And from 1,000 cities at once", c: "The data center is flooded." }],
       ask: "A singer with 90 million fans publishes a video. In the first second, 4,000 people in one city ask the same cache for piece 1, and it isn't there yet. What does the cache do?",
       a: ["If it passes on every request, 4,000 of them go to the data center, and that from a thousand cities at the same time. That's just what the cache was meant to prevent.",
           "So only the first request fetches the piece, and the other 3,999 wait for its answer. That's a fraction of a second for them, and one single request for us. If no answer comes within a second, the next one goes. The larger caches in the regions do the same.",
           "And we know that it's coming. A channel with 90 million fans doesn't surprise anybody. So the first 30 seconds are copied to all caches before the video becomes visible, because that's what each player loads at the start. After that, it only asks for one piece every four seconds, and the rest comes by itself."],
       line: "When everybody wants the same thing, one goes to get it." },
     { id: "bad", t: "One piece crashes every machine that touches it", red: ["q", "conv"],
-      go: ["q>conv:piece 88", "conv!x:crashes", "q>conv:piece 88, once more", "conv!x:the next one, too", "q!x:and again, and again"],
+      go: [{ m: "q>conv:Piece 88", c: "A machine takes it." },
+        { m: "conv!x:It crashes", c: "The piece is broken." },
+        { m: "q>conv:Piece 88, once more", c: "The queue gives it to another." },
+        { m: "conv!x:That one crashes too", c: "The same again." },
+        { m: "q!x:And again, and again", c: "Machines keep dying." }],
       ask: "Zoe's phone has written a broken picture at 5:50. Every machine that gets piece 88 crashes. The queue gives it to the next one. What happens to your converters, and to Zoe?",
       a: ["Without a limit, piece 88 wanders from machine to machine, and each one is gone for a minute. And it never leaves the queue. So such pieces pile up, until the machines do nothing but crash and start again.",
           "So after three tries, the piece is put aside, with the error. The other 149 go on as normal. And each conversion runs in a closed box with limits for time and memory. A strange file from outside can do damage, and sometimes that's what it was made for.",
           "For Zoe, I'd first try it more gently, with another program that skips broken pictures. A small jump in the video is better than none. If that fails, too, she hears where the problem is: at 5:50. 'Failed' alone doesn't help anybody."],
       line: "Try three times, then put it aside. One bad piece mustn't stop the rest." },
     { id: "gone", t: "A video has to disappear, and it's in a thousand caches", red: ["near"],
-      go: ["vids!:blocked at 14:02", "kofi>near:piece 40", "near>kofi:here you are", "near!x:hasn't heard of it"],
+      go: [{ m: "vids!:Blocked at 14:02", c: "The data center obeys." },
+        { m: "kofi>near:Piece 40", c: "Kofi is still watching." },
+        { m: "near>kofi:Here you are", c: "The cache has a copy." },
+        { m: "near!x:It hasn't heard of the block", c: "The video plays on." }],
       ask: "At 14:02, a court forbids a video. At 14:04, it's still playing in Kofi's city, because the pieces are in the cache there. How fast can you really be?",
       a: ["Telling a thousand caches to delete something works, but never for sure. One of them is just restarting, another can't be reached. So I can't rely on it.",
           "But no player gets anywhere without the addresses of the pieces, and those come from us. Each has an end time in it, at most five minutes away, and a signature, so that nobody can change it. The cache checks that, and needs no news for it. So at 14:07, it's over everywhere. To find the piece, the cache leaves out time and signature. Otherwise, each new address would be a new piece, and nothing would ever be nearby.",
           "The message to delete still goes out, so in most places it's over after seconds. And the check gets the video's fingerprint. Otherwise it's back ten minutes later, under another name."],
       line: "You can't call back a copy. But you can let its ticket run out." },
     { id: "full", t: "A whole country watches at once, and the lines are full", red: ["near", "kofi"],
-      go: ["near!:sends all it can", "kofi>near:piece 7, large again", "near!x:every second one waits", "vids>near:a list without 'large'", "kofi>near:piece 9, medium"],
+      go: [{ m: "near!:Sends all it can", c: "The lines are full." },
+        { m: "kofi>near:Piece 7, large again", c: "Players jump back to large." },
+        { m: "near!x:Every second one waits", c: "There isn't room for all." },
+        { m: "vids>near:A list without 'large'", c: "The list the players get no longer offers it." },
+        { m: "kofi>near:Piece 9, medium", c: "The players take what fits." }],
       ask: "Sunday evening, and it's snowing. In one country, twice as many people watch as usual, and the lines of the internet providers are full. The players take smaller pieces. But as soon as there's room, thousands go back to the large ones at once, and every second one stops and loads. What can you do in the next five minutes?",
       a: ["I can't get new lines in five minutes, so each viewer has to use less. A player only sees its own line, so they can't agree on that. But we can: the large size is taken off the lists for this country. The players notice it with their next list, five minutes later at the latest, and nobody has to install anything.",
           "The caches also stop everything that isn't urgent, such as copying in advance. That waits until the night.",
@@ -344,5 +472,32 @@ CASE({
     { id: "simple", q: "You have two weeks and two engineers. What do you ship?",
       weak: "The same design, with fewer converters.",
       strong: "Uploads go straight to cloud storage. A Celery job runs ffmpeg, and makes three sizes in the old format, in pieces of four seconds with a list for the player. One job for each video is enough at first. A CDN that we rent delivers the pieces. Postgres knows the videos and their states: uploaded, converting, visible. I'd use a finished player. Views go into a table, one row each, and every minute a query adds them up. A person looks at new videos before they're visible. Then I'd build the pieces side by side, because long videos will be the first complaint." }
-  ]
+  ],
+
+  /* ---------- questions people ask ---------- */
+  faq: {
+    watch: [
+      ["What does converting mean?", "Rewriting a video in a format and size that a device can play."],
+      ["What is a piece?", "Four seconds of video. Cutting it up lets many machines work at once."],
+      ["What is a cache here?", "A server close to viewers that keeps copies of popular pieces."]
+    ],
+    clarify: [
+      ["Which question matters most here?", "How fast a new video must be online. It decides that the work is split into pieces."]
+    ],
+    size: [
+      ["What is the biggest cost?", "Sending video to viewers, and storing it. Not the number of requests."]
+    ],
+    decide: [
+      ["Why not make every version right away?", "Most videos are watched by few people, so the work would be wasted."]
+    ],
+    break: [
+      ["Which failure should I mention first?", "A cache missing a suddenly popular piece. It can flood the data center."]
+    ],
+    mock: [
+      ["What's a good first sentence?", "For example: \"Uploading is a processing pipeline, and watching is mostly a matter of caches.\""]
+    ],
+    recall: [
+      ["What should I remember if I remember only three things?", "Cut videos into pieces. Let the player choose the size. Serve from caches near viewers."]
+    ]
+  }
 });
