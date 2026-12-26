@@ -1,8 +1,50 @@
 // Chat app. The format is described in CLAUDE.md.
+// The messages of a good solution are used twice: in Watch and in Decide. m: the message, c: the caption.
+const OPEN = [
+  { m: ["asha>gwA:Open a line, and keep it", "ben>gwB:Open a line, and keep it"], c: "Each phone connects once." }
+];
+const LOOKUP = [
+  { m: "chat>reg:Which gateway has Ben?", c: "The chat service asks." },
+  { m: "reg>chat:Gateway 7", c: "One lookup." },
+  { m: "chat>gwB:Running late", c: "Sent to the right server." },
+  { m: "gwB>ben:Running late", c: "It reaches his phone." }
+];
+const SENT = [
+  { m: "asha>gwA:Running late (ID a7f)", c: "Her phone gives it an ID." },
+  { m: "gwA>chat:Running late (ID a7f)", c: "The gateway passes it on." },
+  { m: "chat>db:Store it as message 42", c: "Saved on several machines." },
+  { m: "db>chat:Stored", c: "It can't get lost now." },
+  { m: "chat>q:To do: deliver message 42", c: "A job for later." },
+  { m: "chat>gwA:It's safe", c: "Only after both." },
+  { m: "gwA>asha:One tick", c: "She sees it was sent." }
+];
+const BOOKMARK = [
+  { m: ["chat>inbox:Ben's inbox, entry 908", "chat>push:New message for Ben"], c: "A pointer is added, and a notification asked for." },
+  { m: "push>ben:1 new message", c: "His phone shows it." },
+  { m: "ben>gwB:I have everything up to entry 907", c: "His bookmark." },
+  { m: "inbox>gwB:What's after it: entry 908", c: "Only that is read." },
+  { m: "gwB>ben:Message 43", c: "Nothing is missing." }
+];
+const ONECOPY = [
+  { m: "chat>db:Store the text once", c: "One copy." },
+  { m: "chat>q:To do: deliver message 88", c: "A job for the workers." },
+  { m: "q>fan:Deliver message 88", c: "A worker takes it." },
+  { m: ["fan>inbox:Add a pointer to 200 inboxes", "fan>gwB:Message 88"], c: "Pointers for all, the text to those online." },
+  { m: "gwB>ben:Dinner at 8?", c: "Ben sees it." }
+];
+const WATCHING = [
+  { m: "asha>gwA:I'm looking at Ben's chat", c: "Her app asks to be told." },
+  { m: "gwA>pres:Asha is watching Ben", c: "It's noted." },
+  { m: "pres>gwA:Ben is online", c: "From his heartbeats." },
+  { m: "gwA>asha:Ben is online", c: "Only she is told." }
+];
+
 CASE({
   id: "chat",
   name: "Chat app",
   prompt: "Design a chat app like WhatsApp: one-to-one and group messages, delivered in real time, and never lost.",
+  plain: true, // the long form: captions, longer labels and texts
+  pitch: 132,
 
   /* ---------- 1. Clarify ---------- */
   pick: 5,
@@ -62,7 +104,7 @@ CASE({
     { id: "asha", k: "caller", c: 0, r: 1.05, t: ["Asha's", "phone"], from: 0 },
     { id: "ben", k: "caller", c: 5, r: 1.05, t: ["Ben's", "phone"], from: 0 },
     { id: "chat", k: "service", c: 2, r: 1.05, t: ["Chat", "service"], from: 0 },
-    { id: "db", k: "store", c: 2, r: 2.2, t: ["Message", "store"], from: 0 },
+    { id: "db", k: "store", c: 2, r: 2.2, t: ["Message", "store"], s: "all texts", from: 0 },
     { id: "gwA", k: "service", c: 1, r: 1.05, t: ["Gateway 1"], from: 1 },
     { id: "gwB", k: "service", c: 4, r: 1.05, t: ["Gateway 7"], from: 1 },
     { id: "reg", k: "store", c: 3, r: 2.2, t: ["Connection", "registry"], from: 2 },
@@ -70,7 +112,7 @@ CASE({
     { id: "push", k: "vendor", c: 4, r: 0, t: ["Apple and", "Google push"], from: 6 },
     { id: "q", k: "queue", c: 3, r: 0, t: ["Delivery", "queue"], from: 7 },
     { id: "fan", k: "worker", c: 3, r: 1.05, t: ["Fan-out", "workers"], from: 7 },
-    { id: "pres", k: "store", c: 1, r: 2.2, t: ["Who's", "online"], from: 8 }
+    { id: "pres", k: "store", c: 1, r: 2.2, t: ["Who's", "online"], s: "in memory", from: 8 }
   ],
   edges: [
     ["asha", "chat", { to: 0 }], ["ben", "chat", { to: 0 }],
@@ -118,44 +160,81 @@ CASE({
   /* ---------- Watch ---------- */
   watch: [
     { t: "Everyone keeps a line open", on: ["asha", "gwA", "gwB", "ben"],
-      go: [["asha>gwA:hello", "ben>gwB:hello"]],
-      say: "A server can't call a phone out of nowhere. So each app opens one connection to a gateway server and keeps it open. Now the server can speak first.",
+      say: "Asha wants to tell Ben that she's late. A server can't call a phone out of nowhere. So each app opens one connection to a <b>gateway</b>, a server that only holds connections, and keeps it open. Now the server can speak first.",
+      go: OPEN,
+      why: "News can be pushed the moment it arrives.",
+      tell: "Each client holds a WebSocket to a stateless-logic gateway tier.",
       m: ["Open connections", "100,000,000"] },
     { t: "Write down who is where", on: ["reg"],
-      go: ["reg!:Asha: gateway 1", "reg!:Ben: gateway 7"],
-      say: "Asha and Ben are on different gateways. A registry notes which gateway holds each device, and a gateway removes a phone that goes silent.",
+      say: "There are 200 gateways, and Asha and Ben are on different ones. A <b>registry</b>, a fast list in memory, notes which gateway holds each device. A gateway removes a phone that goes silent.",
+      go: [{ m: "reg!:Note: Asha is on gateway 1", c: "Her gateway writes it down." },
+        { m: "reg!:Note: Ben is on gateway 7", c: "So does his." }],
+      why: "Any server can now find Ben with one lookup.",
+      tell: "A connection registry maps each device to its gateway, with expiry.",
       m: ["Gateway servers", "200"] },
     { t: "Asha presses send", on: ["chat"],
-      go: ["asha>gwA:Running late", "gwA>chat:Running late"],
-      say: "Her phone gives the message an ID and sends it down the open line. The gateway only passes it on. The chat service makes the decisions.",
+      say: "Her phone gives the message an ID and sends it down the open line. The gateway only passes it on. The <b>chat service</b> makes the decisions.",
+      go: [{ m: "asha>gwA:Running late", c: "Down the open line." },
+        { m: "gwA>chat:Running late", c: "The gateway only passes it on." }],
+      why: "Connection handling and chat rules can be changed and scaled apart.",
+      tell: "Gateways are kept dumb, and the chat logic sits behind them.",
       m: ["Ticks on Asha's screen", "0"] },
     { t: "Store it, then say 'sent'", on: ["db", "q"],
-      go: ["chat>db:42: Running late", "db>chat:stored", "chat>q:deliver 42", "chat>gwA:sent", "gwA>asha:one tick"],
-      say: "It's stored as number 42 on several machines, and a delivery job goes into a queue. Only after both does Asha see one tick. If anything fails before that, her phone sends it again.",
+      say: "It's stored as message 42, and a delivery job goes into a <b>queue</b>, a waiting line of jobs. Only after both does Asha see one tick. If anything fails before that, her phone sends it again.",
+      go: [{ m: "chat>db:Store it as message 42", c: "The next number in this chat." },
+        { m: "db>chat:Stored", c: "On several machines." },
+        { m: "chat>q:To do: deliver message 42", c: "A job in a queue." },
+        { m: "chat>gwA:It's safe", c: "Only after both." },
+        { m: "gwA>asha:One tick", c: "She sees it was sent." }],
+      why: "A tick is a promise that the message won't be lost.",
+      tell: "I persist and enqueue before acknowledging, and the client retries until then.",
       m: ["Ticks on Asha's screen", "1"] },
     { t: "Put it in Ben's inbox", on: ["fan", "inbox"],
-      go: ["q>fan:deliver 42", "fan>inbox:entry 907: message 42"],
-      say: "Delivery is a separate job, so slow delivery never slows down sending. A worker first adds an entry to Ben's inbox log. The entry has its own number, 907, and points to message 42.",
+      say: "Delivery is a separate job, so slow delivery never slows down sending. A <b>worker</b> adds an entry to Ben's <b>inbox</b>, his own list of what's arrived. The entry has its own number, 907, and points to message 42.",
+      go: [{ m: "q>fan:Deliver message 42", c: "A worker takes the job." },
+        { m: "fan>inbox:Ben's entry 907: see message 42", c: "An entry that points to the text." }],
+      why: "Everything Ben has to receive is in one ordered list.",
+      tell: "Workers fan out a pointer into each recipient's inbox log.",
       m: ["Ticks on Asha's screen", "1"] },
     { t: "Find Ben and deliver it", on: [],
-      go: ["fan>reg:where's Ben?", "reg>fan:gateway 7", "fan>gwB:42", "gwB>ben:Running late", "ben>gwB:got it"],
       say: "Then the worker asks where Ben is, and hands the message to gateway 7. When the first of Ben's devices confirms, that news goes into Asha's inbox, and she sees a second tick.",
+      go: [{ m: "fan>reg:Which gateway has Ben?", c: "The worker asks." },
+        { m: "reg>fan:Gateway 7", c: "From the registry." },
+        { m: "fan>gwB:Message 42", c: "To the right server." },
+        { m: "gwB>ben:Running late", c: "Down his open line." },
+        { m: "ben>gwB:Got it", c: "His phone confirms." }],
+      why: "The second tick means a device really has it.",
+      tell: "Delivery is acknowledged by the device, and the receipt goes back to the sender.",
       m: ["Ticks on Asha's screen", "2"] },
     { t: "Ben steps into a lift", on: ["push"], cut: ["gwB>ben"],
-      go: ["fan>inbox:entries 908 and 909", "fan>gwB:43", "gwB!x:no answer", "fan>push:new message", "push>ben:2 new messages"],
-      say: "His line drops. New messages still go into his inbox log, as entries 908 and 909. Apple or Google shows a notification once he has signal again. Asha sees one tick on these, not two.",
+      say: "His line drops. New messages still go into his inbox, as entries 908 and 909. Apple or Google, whose <b>push</b> service can wake a phone, shows a notification once he has signal again. Asha sees one tick on these, not two.",
+      go: [{ m: "fan>inbox:Ben's entries 908 and 909", c: "They're kept for him." },
+        { m: "fan>gwB:Message 43", c: "A try to deliver." },
+        { m: "gwB!x:No answer from Ben", c: "His line is gone." },
+        { m: "fan>push:Tell Ben there's news", c: "Apple or Google can reach his phone." },
+        { m: "push>ben:2 new messages", c: "Shown once he has signal." }],
+      why: "Nothing depends on Ben being online.",
+      tell: "Offline users get a push notification, and messages wait in the inbox.",
       m: ["Waiting for Ben", "2 messages"] },
     { t: "Back online", on: [],
-      go: ["ben>gwB:I have up to entry 907", "inbox>gwB:entries 908 and 909", "gwB>ben:43 and 44"],
-      say: "He reconnects, maybe to a different gateway, and sends his bookmark: entry 907. The server reads the entries after it, fetches those messages from the store and sends them. No gaps, and the phone ignores any repeat.",
+      say: "He reconnects, maybe to a different gateway, and sends his <b>bookmark</b>: entry 907. The server reads the entries after it, fetches those messages and sends them. There are no gaps, and the phone ignores any repeat.",
+      go: [{ m: "ben>gwB:I have everything up to entry 907", c: "His bookmark." },
+        { m: "inbox>gwB:Entries 908 and 909", c: "What came after." },
+        { m: "gwB>ben:Messages 43 and 44", c: "The texts, from the store." }],
+      why: "Each device gets exactly what it missed.",
+      tell: "On reconnect, the client syncs from its last inbox cursor.",
       m: ["Waiting for Ben", "0 messages"] },
     { t: "A group of 200", on: [],
-      go: ["chat>db:one copy", "chat>q:deliver 88", "q>fan:deliver 88", ["fan>inbox:200 pointers", "fan>gwB:88"], "gwB>ben:Dinner at 8?"],
-      say: "In a group, the text is stored once. Workers add a short pointer to each member's inbox, and send the message to those who are connected.",
+      say: "In a group of 200, the text is stored once. Workers add a short <b>pointer</b> to each member's inbox, and send the message to those who are connected.",
+      go: ONECOPY,
+      why: "Each member has one place to look, and the text exists once.",
+      tell: "I fan out pointers, not copies, for group messages.",
       m: ["Copies of the text", "1"] },
     { t: "Is Ben online?", on: ["pres"],
-      go: ["asha>gwA:looking at Ben", "gwA>pres:looking at Ben", "pres>gwA:Ben is online", "gwA>asha:Ben is online"],
-      say: "Status changes all the time, and hardly anyone looks. So it lives in memory, and goes only to people who have Ben's chat open.",
+      say: "Online status changes all the time, and hardly anyone looks. So it lives in memory, fed by a <b>heartbeat</b>, a small regular 'still here'. It goes only to people who have Ben's chat open.",
+      go: WATCHING,
+      why: "A few watchers are told, not all 300 contacts.",
+      tell: "Presence is ephemeral, and published only to active subscribers.",
       m: ["Contacts who are told", "1 of 300"] }
   ],
 
@@ -165,13 +244,25 @@ CASE({
       ask: "Asha sends a message. Ben's app is open but idle. How does the message get onto his screen?",
       opts: [
         { t: "Ben's app asks for new messages every 5 seconds", red: ["chat", "ben"],
-          go: ["ben>chat:anything new?", "chat>ben:no", "ben>chat:anything new?", "chat>ben:no", "chat!x:20 million a second"],
+          go: [{ m: "ben>chat:Anything new?", c: "His app asks." },
+            { m: "chat>ben:No", c: "Nothing." },
+            { m: "ben>chat:Anything new?", c: "5 seconds later." },
+            { m: "chat>ben:No", c: "Still nothing." },
+            { m: "chat!x:20 million such questions a second", c: "From 100 million phones." }],
           fx: "100 million phones asking every 5 seconds is 20 million requests a second, and almost every answer is 'nothing new'. A message still waits 2.5 seconds on average." },
         { t: "Ben's app asks once, and the server holds the request open until there's news", red: ["chat"],
-          go: ["ben>chat:tell me when", "asha>chat:hi", "chat>ben:hi", "ben>chat:tell me when", "chat!:a new request each time"],
+          go: [{ m: "ben>chat:Tell me when there's news", c: "The request is held open." },
+            { m: "asha>chat:hi", c: "A message arrives." },
+            { m: "chat>ben:hi", c: "The held request is answered." },
+            { m: "ben>chat:Tell me when there's news", c: "He has to ask again." },
+            { m: "chat!:A new request after each message", c: "And another for sending." }],
           fx: "This is long polling. It works, and it's a good fallback. But after every message the phone has to ask again, and Ben's own messages need separate requests." },
         { t: "Keep one two-way connection open (a WebSocket)", best: true,
-          go: [["asha>gwA:hello", "ben>gwB:hello"], "asha>gwA:hi", "gwA>chat:hi", "chat>gwB:hi", "gwB>ben:hi"],
+          go: [...OPEN,
+              { m: "asha>gwA:hi", c: "Asha sends." },
+              { m: "gwA>chat:hi", c: "Passed on." },
+              { m: "chat>gwB:hi", c: "The server speaks first." },
+              { m: "gwB>ben:hi", c: "It's on his screen." }],
           fx: "The server can speak first. An idle connection costs a little memory and a small heartbeat. A layer of gateway servers does nothing except hold these lines." }
       ],
       beats: [
@@ -186,13 +277,15 @@ CASE({
       ask: "Ben is connected to one of 200 gateways. How does Asha's message reach the right one?",
       opts: [
         { t: "Send every message to all 200 gateways", red: ["gwA", "gwB"],
-          go: [["chat>gwA:hi", "chat>gwB:hi"], ["gwA!x:not mine", "gwB!:mine"]],
+          go: [{ m: ["chat>gwA:hi, for Ben", "chat>gwB:hi, for Ben"], c: "Every gateway is told." },
+            { m: ["gwA!x:Not one of mine", "gwB!:Ben is mine"], c: "199 of 200 throw it away." }],
           fx: "Every gateway now has to look at every message in the world: about 690,000 a second at peak, almost all for people it doesn't hold." },
         { t: "Work out Ben's gateway from his user ID", red: ["gwB"],
-          go: ["ben!:always gateway 7", "gwB!x:far away from him"],
+          go: [{ m: "ben!:I'm always sent to gateway 7", c: "His user ID decides." },
+            { m: "gwB!x:But that's far from where he is", c: "He can't use a closer one." }],
           fx: "No lookup needed, and consistent hashing keeps most people in place when servers change. But Ben can't use the gateway closest to him, and something at the front door has to send each person to exactly the right server." },
         { t: "Write down who is on which gateway, and look it up", best: true,
-          go: ["chat>reg:where's Ben?", "reg>chat:gateway 7", "chat>gwB:hi", "gwB>ben:hi"],
+          go: LOOKUP,
           fx: "The registry says 'Ben: gateway 7'. One lookup, one delivery. People can connect to any healthy gateway, including the closest one." }
       ],
       beats: [
@@ -207,13 +300,20 @@ CASE({
       ask: "When should Asha's app show the first tick?",
       opts: [
         { t: "As soon as the gateway receives the message", red: ["gwA"],
-          go: ["asha>gwA:hi", "gwA>asha:one tick", "gwA!x:crash", "asha!x:ticked, but gone"],
+          go: [{ m: "asha>gwA:hi", c: "Asha sends." },
+            { m: "gwA>asha:One tick", c: "Straight away." },
+            { m: "gwA!x:The server crashes", c: "The message was only in memory." },
+            { m: "asha!x:It shows 'sent', but it's gone", c: "A broken promise." }],
           fx: "Fast. But if that server dies a moment later, the message is gone while Asha's screen says it was sent." },
         { t: "When Ben's phone confirms it", red: ["ben", "asha"],
-          go: ["asha>gwA:hi", "gwA>chat:hi", "chat>gwB:hi", "gwB!x:Ben is offline", "asha!x:still waiting"],
+          go: [{ m: "asha>gwA:hi", c: "Asha sends." },
+            { m: "gwA>chat:hi", c: "Passed on." },
+            { m: "chat>gwB:hi", c: "Towards Ben." },
+            { m: "gwB!x:Ben's phone is off", c: "No confirmation." },
+            { m: "asha!x:Still waiting for a tick", c: "It looks as if it failed." }],
           fx: "Ben's phone is off, so Asha looks at a clock icon all day. The message is safe, but it looks as if it failed." },
         { t: "Once the message is stored on more than one machine", best: true,
-          go: ["asha>gwA:hi, ID a7f", "gwA>chat:hi, ID a7f", "chat>db:store it", "db>chat:stored", "chat>gwA:sent", "gwA>asha:one tick"],
+          go: [...SENT.slice(0, 4), ...SENT.slice(5)],
           fx: "A tick now means 'we have it, and we won't lose it'. Reaching Ben is a second, separate tick." }
       ],
       beats: [
@@ -228,13 +328,18 @@ CASE({
       ask: "Asha and Ben both send at the same moment. How do all phones end up showing the same order?",
       opts: [
         { t: "Sort by the time on each phone", red: ["asha", "ben"],
-          go: [["asha!:10:04 Coming?", "ben!:10:01 Yes!"], "chat!x:Yes! ... Coming?"],
+          go: [{ m: ["asha!:10:04 on her clock: Coming?", "ben!:10:01 on his clock: Yes!"], c: "His clock is 3 minutes slow." },
+            { m: "chat!x:Shown as: Yes! ... Coming?", c: "The answer comes before the question." }],
           fx: "Every phone agrees, but on the wrong order. Ben's clock is 3 minutes slow, so his answer appears above the question." },
         { t: "Use one counter for every message in the world", red: ["chat", "db"],
-          go: ["chat>db:next number?", "db!x:690,000 a second"],
+          go: [{ m: "chat>db:What's the next number?", c: "One counter for everything." },
+            { m: "db!x:690,000 askers a second", c: "All wait in one line." }],
           fx: "The order is perfect everywhere, but nobody needs that. Every message in the world now waits for the same counter. And a jump in a chat's numbers no longer means that a message is missing." },
         { t: "Number the messages inside each chat", best: true,
-          go: ["asha>gwA:Coming?", "gwA>chat:Coming?", "chat>db:chat 812, number 42", "db!:42 is now taken"],
+          go: [{ m: "asha>gwA:Coming?", c: "Asha sends." },
+            { m: "gwA>chat:Coming?", c: "Passed on." },
+            { m: "chat>db:Chat 812: number 42", c: "The next one in this chat." },
+            { m: "db!:42 is now taken", c: "Nobody else can use it." }],
           fx: "Chat 812 has messages 41, 42 and 43. Every phone sorts them the same way, and a phone that has 41 and 43 knows that 42 is missing." }
       ],
       beats: [
@@ -248,13 +353,16 @@ CASE({
       ask: "The most common read is 'show me the latest messages in this chat'. How do you spread 20 billion messages a day across machines?",
       opts: [
         { t: "By message ID, so the load is perfectly even", red: ["db"],
-          go: ["chat>db:latest in chat 812?", "db!x:ask every machine"],
+          go: [{ m: "chat>db:Latest in chat 812?", c: "The common read." },
+            { m: "db!x:Every machine has to be asked", c: "Its messages are everywhere." }],
           fx: "Writes are beautifully even. But opening one chat now means asking every machine for a few messages and stitching them together." },
         { t: "By the person who sent them", red: ["db"],
-          go: ["chat>db:latest in chat 812?", "db!x:10 people, 10 places"],
+          go: [{ m: "chat>db:Latest in chat 812?", c: "The common read." },
+            { m: "db!x:10 senders, 10 places to read", c: "The chat is split up." }],
           fx: "Everything Asha wrote is together, but a chat between 10 people lives in 10 places." },
         { t: "By chat and month, sorted by message number", best: true,
-          go: ["chat>db:chat 812, December", "db>chat:41, 42, 43"],
+          go: [{ m: "chat>db:Chat 812, December", c: "The key is chat and month." },
+            { m: "db>chat:Messages 41, 42, 43", c: "One place, already in order." }],
           fx: "Opening a chat reads one place, already in order, or two when a month has just started. The month stops a ten-year-old group from growing into one enormous block." }
       ],
       beats: [
@@ -269,13 +377,19 @@ CASE({
       ask: "Ben's phone was off for two days, and his laptop wasn't. How does each device get exactly what it missed?",
       opts: [
         { t: "Mark every message as delivered or not, for each device", red: ["db"],
-          go: ["chat>db:43", "chat>db:43 on the phone", "chat>db:43 on the laptop", "db!x:6 writes for 1 message"],
+          go: [{ m: "chat>db:Message 43", c: "Stored once." },
+            { m: "chat>db:43: not yet on the phone", c: "A mark per device." },
+            { m: "chat>db:43: not yet on the laptop", c: "And another." },
+            { m: "db!x:6 writes for 1 message", c: "With five devices." }],
           fx: "This can work if you delete each mark once it's confirmed. But with five devices, one message becomes six writes. A bookmark is one number per device, however many messages it covers." },
         { t: "Load the last 50 messages of every chat again", red: ["chat", "db"],
-          go: ["ben>gwB:I'm back", "gwB>chat:last 50 of 200 chats", "chat>db:200 reads", "db!x:10,000 messages"],
+          go: [{ m: "ben>gwB:I'm back", c: "After two days." },
+            { m: "gwB>chat:Last 50 of all 200 chats", c: "Load everything again." },
+            { m: "chat>db:200 reads", c: "One per chat." },
+            { m: "db!x:10,000 messages", c: "Most of them he has." }],
           fx: "Simple. But Ben is in 200 chats, so that's 10,000 messages to fetch, and he already has most of them. And a chat with 51 new ones needs a second request." },
         { t: "Keep one ordered inbox per person, and a bookmark per device", best: true,
-          go: [["chat>inbox:entry 908", "chat>push:new message"], "push>ben:1 new message", "ben>gwB:I have up to entry 907", "inbox>gwB:entry 908", "gwB>ben:43"],
+          go: BOOKMARK,
           fx: "Ben's inbox has its own numbers, across all his chats. The phone says 'I have everything up to entry 907' and gets what comes after. The laptop's bookmark is further along. Both read the same log." }
       ],
       beats: [
@@ -290,13 +404,19 @@ CASE({
       ask: "Someone posts in a group of 1,000 people. How many copies do you make?",
       opts: [
         { t: "1,000 full copies, one for each member", red: ["inbox"],
-          go: ["chat>inbox:1,000 copies", "inbox!x:200 KB for one text"],
+          go: [{ m: "chat>inbox:1,000 full copies", c: "One for each member." },
+            { m: "inbox!x:200 KB for one short text", c: "Five times what pointers need." }],
           fx: "One 200-byte text becomes 200 KB, about five times what pointers need. That's fine in a small group, but a busy large one repeats it all day. Editing or deleting it means finding 1,000 copies." },
         { t: "One copy, and each member's phone checks the group for news", red: ["ben", "db"],
-          go: ["chat>db:one copy", "ben>gwB:news in 200 chats?", "gwB>chat:200 checks", "db!x:200 reads per wake-up"],
+          go: [{ m: "chat>db:Store it once", c: "Cheap to write." },
+            { m: "ben>gwB:News in any of my 200 chats?", c: "His phone wakes up." },
+            { m: "gwB>chat:Check all 200", c: "One by one." },
+            { m: "db!x:200 reads each time he wakes", c: "Mostly for nothing." }],
           fx: "Cheap to write, and it can work. But Ben is in 200 chats, so every time his phone wakes up the server has to check all 200, and most have nothing new." },
         { t: "One copy of the text, and 1,000 small pointers to it", best: true,
-          go: ["chat>db:one copy", "chat>q:deliver 88", "q>fan:deliver 88", ["fan>inbox:1,000 pointers", "fan>gwB:88"], "gwB>ben:88"],
+          go: [...ONECOPY.slice(0, 3),
+              { m: ["fan>inbox:Add 1,000 small pointers", "fan>gwB:Message 88"], c: "Pointers for all, the text to those online." },
+              ONECOPY[4]],
           fx: "The text is stored once. Workers add 'chat 812, December, message 88' to each member's inbox, and send it to those who are connected." }
       ],
       beats: [
@@ -311,13 +431,20 @@ CASE({
       ask: "Ben opens the app. Who needs to be told that he's online?",
       opts: [
         { t: "All his contacts, straight away", red: ["gwA", "gwB", "fan"],
-          go: ["ben>gwB:online", "gwB!x:tell 300 people", "fan!x:300 deliveries"],
+          go: [{ m: "ben>gwB:I'm online", c: "He opens the app." },
+            { m: "gwB!x:Tell all 300 contacts", c: "Each time." },
+            { m: "fan!x:300 deliveries", c: "More than the messages." }],
           fx: "With 300 contacts, every time someone opens or closes the app costs 300 deliveries. That soon outweighs the messages themselves." },
         { t: "Nobody. Apps ask every few seconds", red: ["chat", "gwA"],
-          go: ["asha>gwA:is Ben online?", "gwA>chat:is Ben online?", "chat>gwA:yes", "gwA>asha:yes", "asha>gwA:and now?", "chat!x:same answer"],
+          go: [{ m: "asha>gwA:Is Ben online?", c: "Her app asks." },
+            { m: "gwA>chat:Is Ben online?", c: "Passed on." },
+            { m: "chat>gwA:Yes", c: "An answer." },
+            { m: "gwA>asha:Yes", c: "She sees it." },
+            { m: "asha>gwA:And now?", c: "A few seconds later." },
+            { m: "chat!x:The same answer again", c: "Nothing had changed." }],
           fx: "That's polling again. Every open chat keeps asking about someone whose status hasn't changed." },
         { t: "Only the people who have his chat open right now", best: true,
-          go: ["asha>gwA:looking at Ben", "gwA>pres:looking at Ben", "pres>gwA:Ben is online", "gwA>asha:Ben is online"],
+          go: WATCHING,
           fx: "Asha opens Ben's chat, and her app subscribes to his status. When she leaves, it stops. A few watchers instead of 300." }
       ],
       beats: [
@@ -332,28 +459,54 @@ CASE({
   /* ---------- 4. Break ---------- */
   breaks: [
     { id: "gateway", t: "Gateway 7 crashes with 500,000 phones on it", red: ["gwB", "reg"], cut: ["gwB>ben"],
-      go: ["gwB!x:crash", "ben!:the line is dead", "ben!:wait 0 to 60 seconds", "reg!x:still says gateway 7"],
+      go: [{ m: "gwB!x:Gateway 7 crashes", c: "500,000 phones were on it." },
+        { m: "ben!:His line is dead", c: "The phone notices." },
+        { m: "ben!:He waits 0 to 60 seconds", c: "A random time." },
+        { m: "reg!x:The registry still says gateway 7", c: "It's out of date for a while." }],
       ask: "What happens in the next 60 seconds, and what could make it worse?",
       a: ["No message is lost, because each one was stored before the tick. Ben's phone notices the dead line and connects to another gateway.",
           "The danger is 500,000 phones doing that in the same second. If each one waits a random time of up to a minute, the other gateways share about 8,300 new connections a second.",
           "For a while the registry still says 'gateway 7'. A failed delivery there counts as offline, so the message waits in the inbox until Ben reconnects with his bookmark."],
       line: "Losing a gateway costs a reconnect, not a message." },
     { id: "lostack", t: "The network drops just after a message is stored", red: ["gwA"],
-      go: ["asha>gwA:hi, ID a7f", "gwA>chat:hi, ID a7f", "chat>db:42", "gwA!x:connection lost", "asha>gwA:hi, ID a7f", "gwA>chat:hi, ID a7f", "chat!:already have a7f", "chat>q:deliver 42", "chat>gwA:sent, 42", "gwA>asha:one tick"],
+      go: [{ m: "asha>gwA:hi, ID a7f", c: "The first try." },
+        { m: "gwA>chat:hi, ID a7f", c: "Passed on." },
+        { m: "chat>db:Store it as message 42", c: "Saved." },
+        { m: "gwA!x:The connection drops", c: "No tick reaches Asha." },
+        { m: "asha>gwA:hi, ID a7f", c: "Her phone tries again." },
+        { m: "gwA>chat:hi, ID a7f", c: "The same ID." },
+        { m: "chat!:I already have a7f", c: "Not stored twice." },
+        { m: "chat>q:To do: deliver message 42", c: "Queued again, to be sure." },
+        { m: "chat>gwA:It's safe, number 42", c: "The same answer." },
+        { m: "gwA>asha:One tick", c: "Now she has it." }],
       ask: "Asha never got her tick, so her phone sends it again. What stops Ben from seeing it twice?",
       a: ["Her phone created the message's ID before the first try, and uses the same ID for every retry.",
           "The server keeps a lookup from ID to number, so it answers 'sent, 42' without storing the message again. It does queue the delivery again, in case the first try never got that far.",
           "Ben's phone follows the same rule and ignores a number it already has. So a repeat anywhere on the way does no harm."],
       line: "I can't prevent retries, so I make a retry harmless." },
     { id: "newyear", t: "It's midnight on New Year's Eve, with 10 times the usual traffic", red: ["q", "fan"],
-      go: ["asha>gwA:Happy New Year!", "gwA>chat:10 times normal", "chat>db:stored", "chat>q:deliver", "q!x:growing fast", "fan!:catching up"],
+      go: [{ m: "asha>gwA:Happy New Year!", c: "Everyone at once." },
+        { m: "gwA>chat:10 times the normal rate", c: "It all arrives." },
+        { m: "chat>db:Stored", c: "Sending still works." },
+        { m: "chat>q:To do: deliver", c: "The jobs pile up." },
+        { m: "q!x:The queue grows fast", c: "Faster than workers." },
+        { m: "fan!:The workers catch up later", c: "Messages arrive late." }],
       ask: "You can't keep everything fast for the next five minutes. What do you protect, and what do you give up?",
       a: ["Sending comes first: store the message, queue its delivery and show the tick. The workers fall behind, so messages arrive late instead of failing.",
           "Switch off what nobody will miss for five minutes, such as online status, typing indicators and read receipts.",
           "Add gateways, workers and storage days before. The date is known, and you can't move 100 million connections in a minute. With workers for only three times the average, messages would end up about 12 minutes late."],
       line: "I decide in advance what to switch off, so the messages keep moving." },
     { id: "registry", t: "The connection registry loses its data", red: ["reg", "fan"],
-      go: ["reg!x:empty", "fan>inbox:entry 908", "fan>reg:where's Ben?", "reg>fan:no idea", "fan>push:new message", "push>ben:1 new message", "reg!:Ben: gateway 7", "ben>gwB:I have up to entry 907", "inbox>gwB:entry 908", "gwB>ben:43"],
+      go: [{ m: "reg!x:The registry is empty", c: "Its data is lost." },
+        { m: "fan>inbox:Ben's entry 908", c: "The message is noted." },
+        { m: "fan>reg:Which gateway has Ben?", c: "The worker asks." },
+        { m: "reg>fan:No idea", c: "He looks offline." },
+        { m: "fan>push:Tell Ben there's news", c: "The fallback." },
+        { m: "push>ben:1 new message", c: "He's told." },
+        { m: "reg!:Note: Ben is on gateway 7", c: "Gateways fill it again." },
+        { m: "ben>gwB:I have everything up to entry 907", c: "His bookmark." },
+        { m: "inbox>gwB:Entry 908", c: "What's after it." },
+        { m: "gwB>ben:Message 43", c: "Nothing lost." }],
       ask: "Nobody knows who is on which gateway. Do messages stop?",
       a: ["Sending still works, because storing a message doesn't need the registry.",
           "Every recipient looks offline, so messages go to the inboxes, and phones get push notifications. It's slower, but nothing is lost.",
@@ -384,5 +537,32 @@ CASE({
     { id: "simple", q: "You have two weeks and two engineers. What do you ship?",
       weak: "The same design, but smaller.",
       strong: "Two FastAPI servers holding WebSockets, Redis to pass messages between them, and one Postgres table with messages numbered per chat. No queue and no separate inbox. I'd keep three things from day one: store before the tick, IDs created on the phone, and catching up from the last number. They're cheap now and painful to add later." }
-  ]
+  ],
+
+  /* ---------- questions people ask ---------- */
+  faq: {
+    watch: [
+      ["What is a WebSocket?", "A connection between an app and a server that stays open, and that both sides can send on at any time."],
+      ["What is a gateway here?", "A server that only holds open connections and passes messages along."],
+      ["What is fan-out?", "Taking one message and doing something for each person who should get it."]
+    ],
+    clarify: [
+      ["Which question matters most here?", "Whether messages have to survive a phone being off. It forces storing before confirming."]
+    ],
+    size: [
+      ["Why are connections and deliveries so different?", "Connections set how many gateways you need. Deliveries set the load on workers and inboxes, and grow with group size."]
+    ],
+    decide: [
+      ["Why a bookmark and not a delivered mark?", "A bookmark is one number per device. Marks need a write for every message on every device."]
+    ],
+    break: [
+      ["Which failure should I mention first?", "A lost confirmation. Say that the retry carries the same ID, so nothing is stored twice."]
+    ],
+    mock: [
+      ["What's a good first sentence?", "For example: \"Two things matter: never lose a message, and keep 100 million connections open.\""]
+    ],
+    recall: [
+      ["What should I remember if I remember only three things?", "Store before the tick. Number messages per chat. Catch up from a bookmark."]
+    ]
+  }
 });
