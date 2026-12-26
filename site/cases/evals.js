@@ -114,17 +114,17 @@ CASE({
   /* ---------- Diagram ---------- */
   nodes: [
     { id: "dev", k: "caller", c: 0, r: 1, t: ["Ravi's", "change"], s: "wants to release", from: 0 },
-    { id: "agent", k: "worker", c: 3, r: 1, t: ["Agent", "under test"], s: "does the task", from: 0 },
-    { id: "llm", k: "vendor", c: 3, r: 0, t: ["Model", "provider"], s: "the agent's model", from: 0 },
+    { id: "agent", k: "worker", c: 3, r: 1, t: ["Agent", "under test"], from: 0 },
+    { id: "llm", k: "vendor", c: 3, r: 0, t: ["Model", "provider"], from: 0 },
     { id: "run", k: "service", c: 1, r: 1, t: ["Test", "runner"], s: "starts each try", from: 1 },
-    { id: "grade", k: "service", c: 4, r: 1, t: ["Graders"], s: "check the result", from: 1 },
+    { id: "grade", k: "service", c: 4, r: 1, t: ["Graders"], from: 1 },
     { id: "world", k: "store", c: 3, r: 2.15, t: ["Throwaway", "shop"], s: "one for each try", from: 3 },
-    { id: "judge", k: "vendor", c: 4, r: 0, t: ["Judge", "model"], s: "grades wording", from: 4 },
+    { id: "judge", k: "vendor", c: 4, r: 0, t: ["Judge", "model"], from: 4 },
     { id: "people", k: "caller", c: 5, r: 0, t: ["Support", "experts"], s: "check the judge", from: 4 },
-    { id: "tasks", k: "store", c: 1, r: 2.15, t: ["Task set"], s: "500 real cases", from: 5 },
+    { id: "tasks", k: "store", c: 1, r: 2.15, t: ["Task set"], from: 5 },
     { id: "res", k: "store", c: 5, r: 1, t: ["Results"], s: "every try", from: 6 },
     { id: "q", k: "queue", c: 2, r: 1, t: ["Tries", "to run"], s: "waiting tries", from: 7 },
-    { id: "live", k: "caller", c: 5, r: 2.15, t: ["Real", "customers"], s: "real chats", from: 8 }
+    { id: "live", k: "caller", c: 5, r: 2.15, t: ["Real", "customers"], from: 8 }
   ],
   edges: [
     ["dev", "agent", { to: 0 }], ["dev", "run"],

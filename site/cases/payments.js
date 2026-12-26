@@ -1,8 +1,63 @@
 // Payments and ledger. The format is described in CLAUDE.md.
+{
+// The messages of a good solution are used twice: in Watch and in Decide. m: the message, c: the caption.
+const NUMBER = [
+  { m: "omar>pay:Order 812: please charge me", c: "Omar presses Pay for order 812." },
+  { m: "pay>pdb:Save payment 77: started", c: "First the payment gets a number and is saved." },
+  { m: "pay>psp:Charge $50, key 77", c: "Only then the provider is asked, with 77 as the key." },
+  { m: "omar>pay:Order 812: please charge me", c: "Nothing seems to happen, so Omar presses Pay again." },
+  { m: "pdb>pay:Payment 77 is already under way", c: "The order already has a payment, so no second one is made." },
+  { m: "pay>omar:One moment, please", c: "Omar sees how payment 77 is doing." }
+];
+const CHECK = [
+  { m: "pay>pdb:Payment 77: we don't know yet", c: "No answer came, so that's what is saved." },
+  { m: "pay>omar:We're checking", c: "Omar hears the truth, and isn't asked to pay again." },
+  { m: "chk>pdb:Which payments are still open?", c: "A checker looks for payments without a clear answer." },
+  { m: "chk>psp:What happened to payment 77?", c: "It asks the provider about each one." },
+  { m: "psp>chk:Charged $50", c: "The provider had charged the card after all." },
+  { m: "chk>pdb:Payment 77: paid", c: "Now the payment has a clear result." }
+];
+const HINT = [
+  { m: "psp>chk:Message: news about payment 77", c: "The provider sends a message to our server." },
+  { m: "chk>pdb:Save message 9001: to do", c: "It's checked and saved before anything else happens." },
+  { m: "chk>psp:How does 77 stand now?", c: "The message only says where to look, so the current state is asked for." },
+  { m: "psp>chk:Paid, and later refunded", c: "The answer is complete and up to date." },
+  { m: "chk>pdb:77 refunded, message 9001 done", c: "The state and 'done' are saved in one step." }
+];
+const LINES = [
+  { m: "chk>pdb:Payment 77: paid", c: "The checker saves that payment 77 is paid." },
+  { m: "pdb>led:Three ledger lines for payment 77", c: "The same news is written into the ledger." },
+  { m: "led!:The provider owes us $50", c: "One side: what we have, or are owed." },
+  { m: "led!:We owe Lina $45", c: "Other side: whose money it is." },
+  { m: "led!:Our fee is $5", c: "$45 plus $5 is $50, so the two sides are equal." }
+];
+const SUMS = [
+  { m: "pay>books:Add 3 lines for one payment", c: "A sale writes its three lines. It changes no total." },
+  { m: "pay>books:Add 3 lines for another", c: "Another payment does the same at the same moment." },
+  { m: "pay>books:Add 3 lines for a third", c: "None of them has to wait for another." },
+  { m: "led>bal:Total up to line 9,400", c: "Once a minute a job adds up the new lines and notes how far it got." },
+  { m: "bal!:Exact balance: total plus newer lines", c: "Whoever needs the exact number adds only the few lines since then." }
+];
+const WAY = [
+  { m: "out>led:$45 for Lina is on its way", c: "Before the bank hears anything, the ledger notes what's about to happen." },
+  { m: "out>bank:Send Lina $45, with a key", c: "The key is her number and the week." },
+  { m: "bank>out:Done", c: "The bank confirms." },
+  { m: "out>led:$45 for Lina has arrived", c: "Two more lines finish the payout." },
+  { m: "bank>lina:$45", c: "Lina has her money." }
+];
+const MATCH = [
+  { m: "psp>mat:Report: 77 was $50, fee $1.75", c: "The provider's report lists every payment and its fee." },
+  { m: "bank>mat:One sum for the whole day", c: "The bank shows what really arrived." },
+  { m: "mat>led:For payment 77, $48.25 has arrived", c: "The job matches each line with our payment and writes it down." },
+  { m: "led!:The provider owes us $0 for 77", c: "What was owed has arrived, so it goes back to zero." }
+];
+
 CASE({
   id: "payments",
   name: "Payments and ledger",
   prompt: "Design the payment system of an online marketplace: buyers pay by card, sellers get their share once a week, and the books always add up.",
+  plain: true, // the long form: captions, longer labels and texts
+  pitch: 132,
   top: 40,
 
   /* ---------- 1. Clarify ---------- */
@@ -25,7 +80,7 @@ CASE({
       why: "That's not much for a computer. The hard part here is being right, not being fast." },
     { q: "How exact do the books have to be?", key: true,
       a: "To the cent, every day. An auditor may ask about any payment from the last seven years.",
-      why: "So nothing that was written down is ever changed or deleted, and every entry has to say why it exists." },
+      why: "An auditor is someone who checks the books from outside. So nothing that was written down is ever changed or deleted, and every entry has to say why it exists." },
     { q: "Do we need several currencies?", key: false,
       a: "One for now.",
       why: "Store the currency next to every amount from the first day. The rest can wait." },
@@ -37,7 +92,7 @@ CASE({
   /* ---------- 2. Size ---------- */
   size: {
     title: "Few requests, but every one of them is money",
-    intro: "1,200 payments a second is a quiet afternoon for many websites. Move the controls and see where the real work is.",
+    intro: "1,200 payments a second is a quiet afternoon for many websites. Move the sliders and see where the real work is.",
     inputs: [
       { k: "pay", label: "Payments a day", min: 0.5, max: 50, step: 0.5, val: 5, f: v => v + " million" },
       { k: "peak", label: "Busiest moment", min: 2, max: 50, step: 1, val: 20, f: v => v + " times the average" },
@@ -51,24 +106,24 @@ CASE({
     ],
     say: v => `${v.pay} million payments a day is about ${ABOUT(v.pay * 1e6 / 86400)} a second, and ${ABOUT(v.pay * 1e6 / 86400 * v.peak)} at the busiest moment. ${v.pay * 1e6 / 86400 * v.peak <= 5000 ? "One good database can handle that, so speed isn't the hard part." : "That's too much for one database, so I'd have to split it."} But ${+v.lost.toFixed(1)} in 1,000 get no clear answer. That's ${ABOUT(v.pay * 1e6 * v.lost / 1000)} payments a day where we don't know whether the money moved. ${v.pay * 1e6 * v.lost / 1000 <= 500 ? "A few people could look into those, but not within minutes, so the design should still find out by itself." : "Nobody can look into those by hand, so the design has to find out by itself."}`,
     more: v => [
-      `Each payment becomes ${v.lines} lines in the ledger${v.lines === 6 ? ": three when the card is charged, and three when the money arrives" : ""}. At about 200 bytes a line, seven years are ${v.pay * v.lines * 200 * 365 * 7 / 1e6 < 1 ? ABOUT(v.pay * v.lines * 200 * 365 * 7 / 1e3) + " GB" : ABOUT(v.pay * v.lines * 200 * 365 * 7 / 1e6) + " TB"}. So old months move to cheaper storage.`,
+      `The ledger is the list of every movement of money. Each payment becomes ${v.lines} lines in it${v.lines === 6 ? ": three when the card is charged, and three when the money arrives" : ""}. At about 200 bytes a line, seven years are ${v.pay * v.lines * 200 * 365 * 7 / 1e6 < 1 ? ABOUT(v.pay * v.lines * 200 * 365 * 7 / 1e3) + " GB" : ABOUT(v.pay * v.lines * 200 * 365 * 7 / 1e6) + " TB"}. So old months move to cheaper storage.`,
       `If a payment is $50 on average, $${ABOUT(v.pay * 50e6)} pass through every day. An error of one cent in every thousand dollars would be $${ABOUT(v.pay * 50e6 / 1e5)} a day.`
     ]
   },
 
   /* ---------- Diagram ---------- */
   nodes: [
-    { id: "omar", k: "caller", c: 0, r: 1, t: ["Omar"], from: 0 },
-    { id: "pay", k: "service", c: 1, r: 1, t: ["Payment", "service"], from: 0 },
+    { id: "omar", k: "caller", c: 0, r: 1, t: ["Omar"], s: "buys a lamp", from: 0 },
+    { id: "pay", k: "service", c: 1, r: 1, t: ["Payment", "service"], s: "starts payments", from: 0 },
     { id: "psp", k: "vendor", c: 1, r: 0, t: ["Payment", "provider"], from: 0 },
-    { id: "pdb", k: "store", c: 2, r: 1, t: ["Payments"], from: 1 },
+    { id: "pdb", k: "store", c: 2, r: 1, t: ["Payments"], s: "one row each", from: 1 },
     { id: "chk", k: "worker", c: 2, r: 0, t: ["Checker"], from: 2 },
     { id: "led", k: "store", c: 3, r: 1, t: ["Ledger"], from: 4 },
-    { id: "bal", k: "store", c: 3, r: 2.15, t: ["Balances"], from: 6 },
-    { id: "out", k: "worker", c: 4, r: 1, t: ["Payout", "job"], from: 0 },
+    { id: "bal", k: "store", c: 3, r: 2.15, t: ["Balances"], s: "a total each", from: 6 },
+    { id: "out", k: "worker", c: 4, r: 1, t: ["Payout", "job"], s: "on Mondays", from: 0 },
     { id: "bank", k: "vendor", c: 5, r: 1, t: ["Bank"], from: 0 },
-    { id: "lina", k: "caller", c: 5, r: 2.15, t: ["Lina"], from: 0 },
-    { id: "mat", k: "worker", c: 4, r: 0, t: ["Daily", "matching"], from: 8 }
+    { id: "lina", k: "caller", c: 5, r: 2.15, t: ["Lina"], s: "sold the lamp", from: 0 },
+    { id: "mat", k: "worker", c: 4, r: 0, t: ["Daily", "matching"], s: "compares", from: 8 }
   ],
   frames: [{ id: "books", over: ["pdb", "led"], from: 5 }],
   edges: [
@@ -88,7 +143,7 @@ CASE({
     omar: { job: "Buys a lamp. He may press Pay twice, close the page, or lose his connection." },
     pay: { job: "Starts a payment, saves it, and only then asks the provider for the money.",
       gone: "Another copy takes over. Whatever had been started is saved, and the checker finishes it.", hurts: [] },
-    psp: { job: "Collects the card number in its own form and talks to the banks. It charges only once for each key, for as long as it remembers the key: a day, for example." },
+    psp: { job: "A company that collects the card number in its own form and talks to the banks. It charges only once for each key, for as long as it remembers the key: a day, for example." },
     pdb: { job: "One row for each payment, with its state. An order can have only one payment that hasn't failed. It also keeps the provider's messages, marked 'to do' or 'done'.",
       gone: "Nobody can pay. That's better than taking money that we can't remember.", hurts: ["pay", "chk"] },
     chk: { job: "Asks the provider about every payment without a clear answer, and handles its messages.",
@@ -108,44 +163,81 @@ CASE({
   /* ---------- Watch ---------- */
   watch: [
     { t: "One lamp, two charges", step: 0, on: ["omar", "pay", "psp"],
-      go: ["omar>pay:pay $50", "pay>psp:charge $50", "omar!:nothing happens...", "omar>pay:pay $50", "pay>psp:charge $50", "psp!x:$100 taken"],
-      say: "Omar buys a lamp for $50. Nothing seems to happen, so he presses Pay again. Both requests get through, and he pays $100 for one lamp.",
+      say: "Omar buys a lamp for $50. A <b>payment provider</b>, a company that talks to the banks, does the charging. Nothing seems to happen, so Omar presses Pay again. Both requests get through, and he pays $100 for one lamp.",
+      go: [{ m: "omar>pay:Please charge me $50", c: "Omar presses Pay." },
+        { m: "pay>psp:Charge $50", c: "Our service asks the provider for the money." },
+        { m: "omar!:Nothing happens...", c: "The page is slow." },
+        { m: "omar>pay:Please charge me $50", c: "He presses Pay again." },
+        { m: "pay>psp:Charge $50", c: "The provider can't know that this is the same purchase." },
+        { m: "psp!x:$100 taken for one lamp", c: "Both charges go through." }],
+      why: "Nothing connects the two requests, so each one looks like a new purchase.",
+      tell: "Without a way to recognise a retry, a double click becomes a double charge.",
       m: ["Taken from Omar's card", "$100"] },
     { t: "The card stays away from us", on: [],
-      go: ["omar>psp:card number", "psp>omar:a token", "omar>pay:pay with this token"],
-      say: "The card number goes straight into the provider's own form. We only get a token, a stand-in that's useless to a thief. So our servers never see a card.",
+      say: "The card number goes straight into the provider's own form. We only get a <b>token</b>, a stand-in that's useless to a thief. So our servers never see a card.",
+      go: [{ m: "omar>psp:His card number", c: "Omar types it into the provider's form." },
+        { m: "psp>omar:A token in its place", c: "The provider hands back a stand-in." },
+        { m: "omar>pay:Pay with this token", c: "Only the token reaches us." }],
+      why: "What we never receive can't be stolen from us.",
+      tell: "Card data goes directly to the provider, and we only handle tokens, which keeps us mostly out of PCI scope.",
       m: ["Card numbers we store", "0"] },
     { t: "A number before any money moves", on: ["pdb"],
-      go: ["omar>pay:order 812, pay", "pay>books:payment 77, started", "pay>psp:$50, key 77", "omar>pay:order 812, pay", "books>pay:77 is under way"],
-      say: "First we save payment 77 for order 812, and only then ask for the money. When Omar presses Pay again, we find 77 and show him how it's doing.",
+      say: "First we save payment 77 for order 812, and only then ask for the money. The number goes along as an <b>idempotency key</b>: asked twice with the same key, the provider charges once. When Omar presses Pay again, we find 77.",
+      go: [NUMBER[0], { m: "pay>books:Save payment 77: started", c: "The payment gets a number and is saved first." }, NUMBER[2], NUMBER[3], { m: "books>pay:Payment 77 is already under way", c: "The order already has a payment, so no second one is made." }],
+      why: "The second press leads to the same payment, so nothing new is charged.",
+      tell: "I persist the payment first and use its ID as an idempotency key on every attempt.",
       m: ["Payments for this order", "1"] },
     { t: "No answer isn't a no", on: ["chk"],
-      go: ["psp!:charged", "pay!x:no answer", "pay>omar:we're checking", "chk>psp:what about 77?", "psp>chk:charged $50"],
-      say: "The provider has charged the card, but its answer gets lost. We don't say 'failed', and we don't try another card. A checker asks the provider until it knows.",
+      say: "The provider has charged the card, but its answer gets lost. We don't say 'failed', and we don't try another card. A <b>checker</b>, a program that runs in the background, asks the provider until it knows.",
+      go: [{ m: "psp!:The card is charged", c: "The money has moved." },
+        { m: "pay!x:No answer arrives", c: "Our service never hears about it." },
+        { m: "pay>omar:We're checking", c: "Omar is told the truth." },
+        { m: "chk>psp:What happened to payment 77?", c: "The checker asks." },
+        { m: "psp>chk:Charged $50", c: "Now we know." }],
+      why: "Saying 'failed' would invite Omar to pay a second time for money that already left.",
+      tell: "A timeout leaves the payment in an unknown state, which I resolve by asking the provider.",
       m: ["Taken from Omar's card", "$50"] },
     { t: "Where the $50 went", on: ["led"],
-      go: ["chk>books:77 is paid, with 3 lines", "led!:provider owes us $50", "led!:we owe Lina $45", "led!:our fee: $5"],
-      say: "In one step, 77 becomes 'paid' and the ledger gets three lines. The provider owes us $50. Of that, $45 belongs to Lina, and $5 is our fee. The two sides are equal.",
+      say: "In one step, 77 becomes 'paid' and the <b>ledger</b>, the list of all movements of money, gets three lines. The provider owes us $50. Of that, $45 belongs to Lina, and $5 is our fee. The two sides are equal.",
+      go: [{ m: "chk>books:77 is paid, with 3 ledger lines", c: "State and lines are saved together." }].concat(LINES.slice(2)),
+      why: "Every amount has a place and a reason, and a mistake would make the two sides unequal.",
+      tell: "I record money movements in an append-only, double-entry ledger.",
       m: ["What came in = whose it is", "$50 = $45 + $5"] },
     { t: "The same news again", on: [],
-      go: ["psp>chk:9001: 77 was paid", "chk>books:9001 is new. And 77?", "books>chk:already paid", "psp>chk:9001: 77 was paid", "chk>books:message 9001, new?", "books>chk:no, done before"],
       say: "The provider also sends us message 9001 about 77. We know already that 77 is paid, so it adds no lines. Then the same message comes again. Its number is marked 'done', so we skip it.",
+      go: [{ m: "psp>chk:Message 9001: 77 was paid", c: "The provider tells us about the payment." },
+        { m: "chk>books:9001 is new. How does 77 stand?", c: "We look up the payment." },
+        { m: "books>chk:It's already paid", c: "So there's nothing to add." },
+        { m: "psp>chk:Message 9001 again", c: "The provider sends it a second time." },
+        { m: "chk>books:Is message 9001 new?", c: "We look up the message number." },
+        { m: "books>chk:No, it's marked done", c: "It's skipped." }],
+      why: "A repeated message changes nothing, so the provider may send it as often as it likes.",
+      tell: "Webhook handlers are idempotent: I store event IDs and only move state forward.",
       m: ["Times it counts", "1"] },
     { t: "One very busy shop", on: ["bal"],
-      go: ["pay>books:3 lines", "pay>books:3 more", "pay>books:3 more", "led>bal:add up the new ones"],
       say: "Another seller launches a game console and gets 300 payments a second. They don't fight over one total, because each payment only adds lines. A job adds them up every minute.",
+      go: SUMS.slice(0, 4),
+      why: "Adding a new line never waits for another payment. Changing one shared number would.",
+      tell: "Payments append lines, and balances are computed asynchronously to avoid a hot row.",
       m: ["Payments waiting for each other", "0"] },
     { t: "The money arrives", on: ["mat", "bank"],
-      go: ["psp>mat:77: $50, fee $1.75", "bank>mat:one sum for the day", "mat>led:77: $48.25 has arrived", "led!:provider owes us $0"],
-      say: "Two days later the provider sends one sum for the whole day, and keeps a fee, which is $1.75 for 77. A daily job checks its report against that sum, and each line in it against our payments.",
+      say: "Two days later the provider sends one sum for the whole day, and keeps a fee, which is $1.75 for 77. A <b>daily matching</b> job checks its report against that sum, and each line in it against our payments.",
+      go: MATCH,
+      why: "It compares our books with what really happened outside, payment by payment.",
+      tell: "I reconcile the provider's report and the bank statement against the ledger every day.",
       m: ["The provider still owes us for 77", "$0"] },
     { t: "Monday is payday", on: ["out", "lina"],
-      go: ["led>out:we owe Lina $45", "out>led:$45 is on its way", "out>bank:$45 for Lina, with a key", "bank>lina:$45", "out>led:$45 has arrived"],
       say: "77's money is here, so on Monday Lina gets her share. The $45 first moves to 'on its way' in the ledger, and only then to the bank. If the job dies in between, the next run knows exactly where it stopped.",
+      go: [{ m: "led>out:We owe Lina $45", c: "The payout job reads what's owed." }, { m: "out>led:$45 is now on its way", c: "It notes what it's about to do." }, WAY[1], WAY[4], { m: "out>led:$45 has arrived", c: "The ledger is finished off." }],
+      why: "At every moment the ledger says where the money is, even if the program stops.",
+      tell: "A payout is a two-step state change around the bank call, with an idempotency key.",
       m: ["Lina gets", "$45, once"] },
     { t: "Every cent has a place", on: [],
-      go: ["mat>led:anything left over?", "led!:nothing"],
       say: "$50 came from Omar. $45 went to Lina, $1.75 to the provider, and $3.25 stays with us. In seven years, an auditor can still follow every cent, line by line.",
+      go: [{ m: "mat>led:Is anything left over?", c: "The daily job looks for open amounts." },
+        { m: "led!:Nothing is left over", c: "Every account that should be empty is empty." }],
+      why: "Because lines are never changed, the whole history can be read again later.",
+      tell: "The ledger is immutable, so every balance can be explained and audited.",
       m: ["Cents nobody can explain", "0"] }
   ],
 
@@ -155,13 +247,21 @@ CASE({
       ask: "The page hangs, and Omar presses Pay a second time. How do you make sure that he pays once?",
       opts: [
         { t: "Grey out the button after the first press", red: ["omar", "psp"],
-          go: ["omar>pay:pay $50", "pay>psp:charge $50", "omar!:reloads the page", "omar>pay:pay $50", "pay>psp:charge $50", "psp!x:$100 taken"],
+          go: [{ m: "omar>pay:Please charge me $50", c: "Omar presses Pay, and the button turns grey." },
+            { m: "pay>psp:Charge $50", c: "The first charge is on its way." },
+            { m: "omar!:Reloads the page", c: "The new page has a fresh button." },
+            { m: "omar>pay:Please charge me $50", c: "He presses it." },
+            { m: "pay>psp:Charge $50", c: "A second charge starts." },
+            { m: "psp!x:$100 taken for one lamp", c: "The grey button didn't help." }],
           fx: "I'd do that too, because it stops most double clicks. But a reload, a second tab, or a phone that sends the request again all get past it. The button only knows about its own page." },
         { t: "Refuse a second payment of the same amount within a minute", red: ["pay", "omar"],
-          go: ["omar>pay:a lamp, $50", "pay>psp:charge $50", "omar>pay:a second lamp, $50", "pay!x:refused, looks the same"],
+          go: [{ m: "omar>pay:One lamp for $50", c: "Omar buys a lamp." },
+            { m: "pay>psp:Charge $50", c: "It's charged." },
+            { m: "omar>pay:A second lamp for $50", c: "He wants another one, just after." },
+            { m: "pay!x:Refused: it looks the same", c: "A real purchase is turned away." }],
           fx: "It stops the double click. But Omar may really want a second lamp. And when his first request hangs for 70 seconds, the minute is over, and he pays twice after all." },
         { t: "Give the payment a number first, and use it for every try", best: true,
-          go: ["omar>pay:order 812, pay", "pay>pdb:payment 77, started", "pay>psp:$50, key 77", "omar>pay:order 812, pay", "pdb>pay:77 is under way", "pay>omar:one moment, please"],
+          go: NUMBER,
           fx: "An order can have only one payment that hasn't failed, and the database enforces that. So the second press finds payment 77, whether it's under way or already paid, and shows how it's doing. The provider gets 77 as a key, so it can spot a repeat, too." }
       ],
       beats: [
@@ -176,13 +276,21 @@ CASE({
       ask: "You ask for the money, and after 10 seconds there's no answer. What do you tell Omar?",
       opts: [
         { t: "'It failed. Please try again'", red: ["omar", "psp"],
-          go: ["pay>psp:$50, key 77", "psp!:charged", "pay>omar:failed, try again", "omar>pay:here's another card", "pay>psp:$50, key 78", "psp!x:$100 taken"],
+          go: [{ m: "pay>psp:Charge $50, key 77", c: "Our service asks for the money." },
+            { m: "psp!:The card is charged", c: "It works, but the answer gets lost." },
+            { m: "pay>omar:It failed, please try again", c: "We guess, and guess wrong." },
+            { m: "omar>pay:Here's another card", c: "Omar tries a second card." },
+            { m: "pay>psp:Charge $50, key 78", c: "It's a new payment with a new key." },
+            { m: "psp!x:$100 taken for one lamp", c: "He has now paid with both cards." }],
           fx: "It's quick, and often it's true. But maybe the charge went through, and only the answer got lost. If Omar now takes another card, he pays twice, once with each." },
         { t: "Nothing yet. Keep the page waiting until we know", red: ["pay", "omar"],
-          go: ["pay>psp:$50, key 77", "pay!:still no answer", "omar!x:closes the page", "pay!x:restarts, forgets to ask"],
+          go: [{ m: "pay>psp:Charge $50, key 77", c: "Our service asks for the money." },
+            { m: "pay!:Still no answer", c: "The page keeps spinning." },
+            { m: "omar!x:Closes the page", c: "Nobody is looking at it any more." },
+            { m: "pay!x:Restarts, and forgets to ask", c: "The waiting request is gone for good." }],
           fx: "For the first few seconds that's right, and I'd ask again with the same key meanwhile. But it can take minutes. People close the page, our servers restart, and then nobody waits for the answer anymore." },
         { t: "'We're checking', and find out in the background", best: true,
-          go: ["pay>pdb:77: don't know yet", "pay>omar:we're checking", "chk>pdb:which ones are open?", "chk>psp:what about 77?", "psp>chk:charged $50", "chk>pdb:77: paid"],
+          go: CHECK,
           fx: "Next to 'paid' and 'failed', a payment can be 'we don't know yet'. A checker asks the provider until there's an answer, and Omar gets an email. If the provider has never heard of 77, the checker sends it again with the same key. Omar's lamp stays reserved meanwhile, for up to an hour." }
       ],
       beats: [
@@ -196,13 +304,19 @@ CASE({
       ask: "Some results only come later, as a message from the provider to our server. What do you do with such a message?",
       opts: [
         { t: "Nothing. Omar's browser comes back to our 'thank you' page", red: ["omar", "pay"],
-          go: ["psp>omar:paid, back to the shop", "omar!x:closes the tab", "pay!x:never hears of it"],
+          go: [{ m: "psp>omar:Paid. Back to the shop now", c: "The provider sends Omar's browser back to us." },
+            { m: "omar!x:Closes the tab", c: "The 'thank you' page never loads." },
+            { m: "pay!x:We never hear of it", c: "He has paid, and the lamp isn't sent." }],
           fx: "That page is the right place to say thank you. But people close the tab before it loads, and anyone can type its address without having paid. So it can't decide whether we ship the lamp." },
         { t: "Apply each message as it comes in", red: ["chk", "pdb"],
-          go: ["psp>chk:77 was refunded", "chk>pdb:77: refunded", "psp>chk:77 was paid", "chk>pdb:77: paid", "pdb!x:the older news won"],
+          go: [{ m: "psp>chk:Message: 77 was refunded", c: "The later news happens to arrive first." },
+            { m: "chk>pdb:Payment 77: refunded", c: "It's applied." },
+            { m: "psp>chk:Message: 77 was paid", c: "The earlier news arrives second." },
+            { m: "chk>pdb:Payment 77: paid", c: "It's applied too, over the newer state." },
+            { m: "pdb!x:The older news has won", c: "A refunded payment now looks paid." }],
           fx: "Simple, and right most of the time. But messages can come twice, or in the wrong order. Here 'refunded' overtakes 'paid', and the older news wins. A rule that a payment only moves forward would stop that. But if 'paid' gets lost, we'd see a refund for money that never came in." },
         { t: "Take it as a hint, and ask the provider how things stand", best: true,
-          go: ["psp>chk:news about 77", "chk>pdb:message 9001: to do", "chk>psp:how does 77 stand?", "psp>chk:paid, then refunded", "chk>pdb:77 refunded, 9001 done"],
+          go: HINT,
           fx: "The message only tells us where to look. We check its signature, save it as 'to do', and ask for the current state. That state and 'done' are saved in one step, so a crash loses nothing, and a repeat is skipped. And it doesn't matter in which order the messages come." }
       ],
       beats: [
@@ -217,13 +331,17 @@ CASE({
       ask: "Omar paid $50. $45 of it belongs to Lina, and $5 is our fee. How do you write that down?",
       opts: [
         { t: "A balance for each seller: add $45 to Lina's", red: ["pdb"],
-          go: ["chk>pdb:77: paid", "pdb!:Lina: $975 + $45", "pdb!x:why $1,020? No idea"],
+          go: [{ m: "chk>pdb:Payment 77: paid", c: "The payment succeeds." },
+            { m: "pdb!:Lina's balance: $975 + $45", c: "One number is changed." },
+            { m: "pdb!x:Why is it $1,020? Nobody knows", c: "The number keeps no history." }],
           fx: "One number, always ready to show. But it can't explain itself. When Lina asks why it's $1,020, or a bug adds $45 twice, there's nothing to check it against." },
         { t: "Add it up from the payments whenever somebody asks", red: ["pdb"],
-          go: ["pdb!:payments minus fees", "pdb!:minus refunds, payouts...", "pdb!x:two reports, two totals"],
+          go: [{ m: "pdb!:Payments minus fees", c: "A report starts adding." },
+            { m: "pdb!:Minus refunds, payouts and the rest", c: "Each kind lives in another table." },
+            { m: "pdb!x:Two reports show two totals", c: "Each report counts a little differently." }],
           fx: "Nothing is stored twice, and for the first months it's fine. But soon there are refunds, disputes, payouts and card fees, each in its own table. Every report adds them up a little differently, and then two of them disagree." },
         { t: "Lines with two equal sides, which are never changed", best: true,
-          go: ["chk>pdb:77: paid", "pdb>led:3 lines for 77", "led!:provider owes us $50", "led!:we owe Lina $45", "led!:our fee: $5"],
+          go: LINES,
           fx: "On one side stands what we have: the provider owes us $50. On the other stands whose it is: $45 for Lina, $5 for us. If the two sides aren't equal, the entry is refused. Mistakes are corrected with new lines." }
       ],
       beats: [
@@ -238,13 +356,19 @@ CASE({
       ask: "77 is paid. The payment has to say so, and the ledger needs its three lines. How do you keep the two in step?",
       opts: [
         { t: "Save the payment, then call the ledger", red: ["pay", "led"],
-          go: ["pay>pdb:77: paid", "pay!x:crash", "led!x:no lines for 77"],
+          go: [{ m: "pay>pdb:Payment 77: paid", c: "The payment is saved first." },
+            { m: "pay!x:The program crashes", c: "It dies before the second step." },
+            { m: "led!x:No lines for payment 77", c: "The ledger never hears of it." }],
           fx: "On a normal day that's fine. But if the program dies between the two, the payment is paid and the ledger has never heard of it. Lina doesn't get her $45, and at best it shows two days later, when money arrives that the ledger wasn't waiting for." },
         { t: "Put 'paid' in a queue, and let both read it from there", red: ["pdb", "led"],
-          go: ["pay!:to the queue: 77 is paid", "pdb!:77: paid", "led!x:3 minutes behind"],
+          go: [{ m: "pay!:Into a queue: 77 is paid", c: "One message is written to a waiting line." },
+            { m: "pdb!:Payment 77: paid", c: "The payments side reads it at once." },
+            { m: "led!x:The ledger is 3 minutes behind", c: "For that time, the two disagree." }],
           fx: "It's a single write, so nothing can fall in between. But now both catch up at their own speed, and for a while they disagree. And if the ledger refuses an entry, because its two sides aren't equal, the payment has said 'paid' for a while, and there's no one left to tell." },
         { t: "One database, and one transaction for both", best: true,
-          go: ["pay>books:77 is paid, with 3 lines", "pdb!:77: paid", "led!:3 lines for 77"],
+          go: [{ m: "pay>books:77 is paid, with 3 ledger lines", c: "One request holds both changes. A transaction saves all of it or nothing." },
+            { m: "pdb!:Payment 77: paid", c: "The payment row changes." },
+            { m: "led!:Three lines for payment 77", c: "The lines appear at the same instant." }],
           fx: "Either both are saved, or neither is. There's never a moment when they disagree, so there's nothing to repair afterwards." }
       ],
       beats: [
@@ -258,13 +382,17 @@ CASE({
       ask: "One seller launches a game console and gets 300 payments a second. All of them add to the same balance. What happens?",
       opts: [
         { t: "Lock the balance, add the amount, unlock it", red: ["led", "pay"],
-          go: ["pay>books:lock, add $450, unlock", "led!:done in 5 milliseconds", "led!x:200 fit in a second"],
+          go: [{ m: "pay>books:Lock, add $450, unlock", c: "Only one payment at a time may hold the lock." },
+            { m: "led!:Each change takes 5 milliseconds", c: "It has to reach a second copy of the database." },
+            { m: "led!x:Only 200 fit into one second", c: "300 arrive, so the line grows." }],
           fx: "It's correct, and for most sellers it's fine. But a change is only done when a second copy of the database has it, about 5 milliseconds. So one balance can change 200 times a second, and 300 want to. Payments get stuck in the line." },
         { t: "Keep the balance in Redis, which can add far faster", red: ["led"],
-          go: ["pay>books:3 lines", "led!:Redis: add $450", "led!x:restarts, $135,000 gone"],
+          go: [{ m: "pay>books:Add 3 ledger lines", c: "The lines are saved as usual." },
+            { m: "led!:Redis adds $450 to the balance", c: "Redis keeps the number in memory." },
+            { m: "led!x:It restarts: $135,000 is missing", c: "One second of 300 sales at $450 is forgotten." }],
           fx: "It's fast enough, and for showing a number on a page I'd do it. But when Redis restarts and forgets the last second, $135,000 is missing. The only cure is to add up the lines again. And once I have a job for that, I don't need Redis for the exact number." },
         { t: "Only add lines, and work out the balance from them", best: true,
-          go: ["pay>books:3 lines", "pay>books:3 more", "pay>books:3 more", "led>bal:total, up to line 9,400", "bal!:exact: total + new lines"],
+          go: SUMS,
           fx: "Adding a line doesn't have to wait for another line. Every minute, a job adds up the new ones and saves a total, together with how far it has counted. The exact balance is that total plus the lines after it." }
       ],
       beats: [
@@ -278,13 +406,20 @@ CASE({
       ask: "On Monday you send Lina $45 through the bank. The program could crash at any moment. What do you write down, and when?",
       opts: [
         { t: "Send the money, then write it down", red: ["out", "bank"],
-          go: ["led>out:we owe Lina $45", "out>bank:$45 for Lina", "out!x:crash", "led>out:we owe Lina $45", "out>bank:$45 for Lina", "lina!x:$90"],
+          go: [{ m: "led>out:We owe Lina $45", c: "The job reads what's owed." },
+            { m: "out>bank:Send Lina $45", c: "The money goes out." },
+            { m: "out!x:The job crashes", c: "Nothing was written down." },
+            { m: "led>out:We owe Lina $45", c: "The next run sees the same debt." },
+            { m: "out>bank:Send Lina $45", c: "It sends the money again." },
+            { m: "lina!x:Lina gets $90", c: "She's been paid twice." }],
           fx: "If the program dies in between, the next run still sees $45 in the ledger and sends it again. A key for Lina and this week would stop an exact repeat. But after a refund it would be another amount under the same key, and our books can't say what the bank already has." },
         { t: "Write it down, then send the money", red: ["out", "lina"],
-          go: ["out>led:Lina has been paid", "out!x:crash", "lina!x:where's my money?"],
+          go: [{ m: "out>led:Lina has been paid", c: "The job writes it down first." },
+            { m: "out!x:The job crashes", c: "The bank never hears about it." },
+            { m: "lina!x:Where's my money?", c: "The books say she has it." }],
           fx: "Nobody is ever paid twice. But if the program dies in between, the books say that she got her money, and she didn't. No later run will look at her again." },
         { t: "First 'on its way', then send it, then 'arrived'", best: true,
-          go: ["out>led:$45 is on its way", "out>bank:$45 for Lina, with a key", "bank>out:done", "out>led:$45 has arrived", "bank>lina:$45"],
+          go: WAY,
           fx: "The ledger has a third place for the money: on its way. The key is Lina's number and the week, so a second run can't move it again. After a crash, the next run finds it there, and sends it with the same key. If the bank returns it, two more lines put it back into her balance." }
       ],
       beats: [
@@ -298,13 +433,16 @@ CASE({
       ask: "Every evening, the two sides of your ledger are equal. Is the money really there?",
       opts: [
         { t: "Yes. If the sides are equal, everything is right", red: ["led", "psp"],
-          go: ["led!:both sides are equal", "psp!x:charged 88. You don't know?"],
+          go: [{ m: "led!:Both sides are equal", c: "Our own lines agree with each other." },
+            { m: "psp!x:Charged number 88. You don't know it?", c: "A charge that we never saved doesn't unbalance anything." }],
           fx: "It proves that our own lines agree with each other. It can't show what's missing. If the provider charged a payment that we never saved, the two sides are still equal." },
         { t: "Compare the day's total with what the bank received", red: ["bank", "led"],
-          go: ["led!:$241,250,000 expected", "bank!:$3,120.50 less came in", "led!x:which of 5 million?"],
+          go: [{ m: "led!:We expected $241,250,000", c: "That's the sum for the day." },
+            { m: "bank!:$3,120.50 less has come in", c: "The totals don't match." },
+            { m: "led!x:Which of 5 million payments?", c: "One total can't say where the gap is." }],
           fx: "I'd check that too, because the bank sends one sum for a whole day. But it only shows that something is off, not which of 5 million payments it is. And two mistakes can cancel each other out, such as one payment missing and another booked twice." },
         { t: "Match payment by payment, and watch what should be empty", best: true,
-          go: ["psp>mat:77: $50, fee $1.75", "bank>mat:one sum for the day", "mat>led:77: $48.25 has arrived", "led!:provider owes us $0"],
+          go: MATCH,
           fx: "First, the provider's report has to add up to the sum in our bank. Then each of its lines is matched with one of our payments, and 'the provider owes us' goes back to zero for that payment. Whatever stays open for more than three days gets looked at." }
       ],
       beats: [
@@ -319,28 +457,39 @@ CASE({
   /* ---------- 4. Break ---------- */
   breaks: [
     { id: "down", t: "The provider stops answering on a Friday evening", red: ["psp", "chk"],
-      go: ["omar>pay:order 840, pay", "pay>psp:$50, key 90", "pay!x:no answer", "chk>psp:what about 90?", "chk!x:no answer"],
+      go: [{ m: "omar>pay:Order 840: please charge me", c: "Another purchase comes in." },
+        { m: "pay>psp:Charge $50, key 90", c: "It's saved, and the provider is asked." },
+        { m: "pay!x:No answer", c: "Nothing comes back." },
+        { m: "chk>psp:What happened to payment 90?", c: "The checker asks." },
+        { m: "chk!x:No answer to that either", c: "The provider is down." }],
       ask: "You have a contract with a second provider. Do you send everything there?",
       a: ["New payments, yes. After a few failures in a row, new orders get the second provider's form. A small test every minute shows when the first one is back.",
           "Payments that are 'unknown', no. The first provider may have charged them already. They wait for up to an hour, and Omar hears 'we're checking', not 'try again'. Then his order is cancelled, and if he was charged after all, the money goes straight back.",
           "Saved cards are the catch. A token from one provider means nothing to the other. So cards have to be saved with both from the start, or with a neutral company in between."],
       line: "New payments can move to another provider. A payment I'm not sure about can't." },
     { id: "fee", t: "For two hours, a bug takes 1% as our fee instead of 10%", red: ["led", "pay"],
-      go: ["pay>books:lines for payment 95", "led!:seller: $49.50", "led!x:our fee: $0.50"],
+      go: [{ m: "pay>books:Ledger lines for payment 95", c: "A sale of $50 is booked with the bug." },
+        { m: "led!:The seller gets $49.50", c: "Too much goes to the seller." },
+        { m: "led!x:Our fee is only $0.50", c: "It should have been $5." }],
       ask: "About 420,000 payments are wrong in the ledger. How do you put that right?",
       a: ["Not by changing the old lines. They show what our books said, and sellers may have seen those numbers already.",
           "For each payment, add lines that move the difference, $4.50 in this case, from the seller to our fees. Each correction is named after the payment it corrects, and a name can be used only once, so running the script twice does no harm.",
           "Stop the payout job until it's done, or sellers get too much on Monday. Try the script on a copy first, and have a second person compare the totals before and after."],
       line: "I never change what happened. I add what should follow from it." },
     { id: "forget", t: "The database switches to a copy that was a second behind", red: ["pdb", "led"],
-      go: ["pay>books:payment 91, started", "pay>psp:$50, key 91", "psp!:charged", "pdb!x:91? never heard of it"],
+      go: [{ m: "pay>books:Save payment 91: started", c: "A payment is saved." },
+        { m: "pay>psp:Charge $50, key 91", c: "The provider is asked." },
+        { m: "psp!:The card is charged", c: "The money has moved." },
+        { m: "pdb!x:Payment 91? Never heard of it", c: "The copy that took over never received it." }],
       ask: "The provider has charged payment 91, and we have no record of it. How do you prevent that, and how would you notice?",
       a: ["We only call the provider once 'started' is saved on a second machine. But that helps only if this second machine takes over. So when the main database dies, a copy that's behind must never step in, even if nobody can pay for a while.",
           "I'd notice it in two ways. The provider's message about 91 finds no payment, and that alone is an alarm. And the daily matching finds a charge without a payment.",
           "Then put it right. The provider stored our numbers with the charge, so payment 91 can be created again. If the order is gone, Omar gets his money back. And real payment numbers are long and random. A counter could hand out 91 a second time, and the provider would take the next customer's $50 for a repeat."],
       line: "First make sure that you'll remember it, then ask for the money." },
     { id: "off", t: "One morning, the bank has $3,120.50 less than the books say", red: ["mat", "bank"],
-      go: ["bank>mat:$3,120.50 too little", "mat>led:which ones are open?", "led!x:62 payments"],
+      go: [{ m: "bank>mat:$3,120.50 too little", c: "The daily job compares the sums." },
+        { m: "mat>led:Which payments are still open?", c: "It looks for those that didn't match." },
+        { m: "led!x:62 payments are open", c: "These make up the difference." }],
       ask: "How do you find out why, and when do you start to worry?",
       a: ["Don't search for the amount. Look at which payments didn't match. Here it's 62, and all of them are from the last second before midnight.",
           "Then ask what they have in common. Often it's harmless: the provider closed its day a second before we did, so they'll be in tomorrow's report. Sometimes it's a new kind of fee that our code doesn't know.",
@@ -383,5 +532,33 @@ CASE({
     { id: "simple", q: "You have two weeks and two engineers. What do you ship?",
       weak: "The same design, for fewer sellers.",
       strong: "FastAPI, one Postgres, and one provider with its ready-made form. Three tables: payments, ledger lines, and the provider's messages. A Celery job asks about open payments every few minutes. From day one I'd keep the number before the first charge, the state 'unknown', and lines that are never changed. Payouts start as a list that a person sends at the bank on Mondays. The second provider, the totals and the automatic matching come later. But from the first day, someone compares our list with the provider's every morning." }
-  ]
+  ],
+
+  /* ---------- questions people ask ---------- */
+  faq: {
+    watch: [
+      ["What is a ledger?", "A list of every movement of money. Each entry says where an amount came from and where it went, and nothing in it is ever changed."],
+      ["What are the two sides?", "What we have or are owed, and whose money that is. Here the provider owes us $50, and of that $45 is Lina's and $5 is ours. The sides must be equal."],
+      ["What does idempotent mean?", "Doing it twice has the same effect as doing it once. A key with each request lets the receiver recognise the repeat."]
+    ],
+    clarify: [
+      ["Which question matters most here?", "What's worse, charging twice or losing a sale. It decides what you do whenever there's no answer."]
+    ],
+    size: [
+      ["Why work out numbers if speed isn't the problem?", "To show that one database is enough, and to see how many payments end up unclear each day. That second number shapes the design."]
+    ],
+    decide: [
+      ["Is double-entry bookkeeping really needed in an interview?", "You don't need accounting words. Say that lines are only added, both sides must be equal, and mistakes are fixed with new lines."]
+    ],
+    break: [
+      ["What's the first thing to check after money goes wrong?", "Which single payments don't match, not only the total. Then ask what they have in common."]
+    ],
+    mock: [
+      ["What's a good first sentence?", "For example: \"The load is small, so I'll focus on never charging twice and never losing track of money.\""]
+    ],
+    recall: [
+      ["What should I remember if I remember only three things?", "Save before you charge, with a key. No answer isn't a no. Match every payment with the outside world each day."]
+    ]
+  }
 });
+}
