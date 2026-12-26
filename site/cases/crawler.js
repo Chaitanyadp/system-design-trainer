@@ -5,10 +5,68 @@ const RATE = v => v.pages / (v.days * 86400);
 const MACH = v => Math.max(1, Math.ceil(RATE(v) / 1000), Math.ceil(RATE(v) * v.kb / 1000 / 40));
 const tb = x => x < 1 ? ABOUT(Math.max(1, Math.round(x * 1000))) + " GB" : x < 1000 ? ABOUT(x) + " TB" : ABOUT(x / 1000) + " PB";
 
+// The messages of a good solution are used twice: in Watch and in Decide. m: the message, c: the caption.
+const TURN = [
+  { m: "front!:Bakery: may be visited at 10:00:05", c: "Each site has a line and a clock." },
+  { m: "front>fetch:Fetch page 2 of the bakery", c: "It's due, so one fetcher gets it." },
+  { m: "fetch!:robots.txt allows this page", c: "The site's rules are checked first." },
+  { m: "fetch>web:Page 2, please", c: "One visitor, and no other." },
+  { m: "web>fetch:Page 2, after 0.5 seconds", c: "The fetcher notes how long it took." },
+  { m: "fetch>front:Next visit in 5 seconds", c: "Ten times as long as the page took." }
+];
+const KEEP = [
+  { m: "fetch>web:Page 3, please", c: "A visit to the bakery." },
+  { m: "web>fetch:Here's page 3", c: "The page arrives." },
+  { m: "fetch>pages:Store it just as it came", c: "The fetcher does nothing else with it." },
+  { m: "pages>parse:Read page 3", c: "A reader picks it up later." },
+  { m: "parse>index:Rye bread, open till 6", c: "The text goes to the search index." },
+  { m: "parse>front:3 new links to visit", c: "The links go back to the crawler." }
+];
+const KNOWN = [
+  { m: "parse>seen:Bakery.example/bread?ad=5", c: "A reader found a link." },
+  { m: "seen!:Cleaned up: bakery.example/bread", c: "One page, one spelling." },
+  { m: "seen!:We know that one already", c: "So it goes no further." },
+  { m: "parse>seen:bakery.example/jobs", c: "Another link." },
+  { m: "seen>front:New: add /jobs to the line", c: "Only new addresses get into a line." }
+];
+const HOME = [
+  { m: "seen>split:New: bakery.example/jobs", c: "A new address has to go somewhere." },
+  { m: "split!:bakery.example belongs to machine 12", c: "The site's name decides." },
+  { m: "split>front:Send it to machine 12", c: "It joins the other pages of the site." },
+  { m: "front!:Machine 12 keeps the bakery's clock", c: "So only one machine visits Ada." }
+];
+const NEAR = [
+  { m: "pages>parse:A recipe, from site 1", c: "A page to read." },
+  { m: "parse>same:Fingerprint 9f3c...", c: "A short code for the text." },
+  { m: "same!:Not seen before", c: "So it goes into the index." },
+  { m: "pages>parse:The same recipe, from site 2", c: "With other advertisements around it." },
+  { m: "parse>same:9f3d...: only 1 bit differs", c: "Nearly the same fingerprint." },
+  { m: "parse!:A copy: keep just one", c: "The second one is left out." }
+];
+const BUDGET = [
+  { m: "fetch>web:Courses in May 2031, please", c: "The calendar's button leads here." },
+  { m: "web>fetch:Nothing there. Next month?", c: "Another empty page, with another link." },
+  { m: "parse!:The 60th empty page in a row", c: "The reader notices." },
+  { m: "front!:Addresses with ?month= must wait", c: "All of that pattern." },
+  { m: "front!:Bakery: 100 visits left this month", c: "The site has a budget." },
+  { m: "front>fetch:Spend one on a useful page", c: "The budget goes where it's worth it." }
+];
+const RHYTHM = [
+  { m: "plan>front:News page: every 8 minutes", c: "It changes often." },
+  { m: "front>fetch:The news page is due", c: "A fetcher takes it." },
+  { m: "fetch>web:Has it changed since 10:05?", c: "A question, not a download." },
+  { m: "web>fetch:No", c: "Nothing is sent." },
+  { m: "plan!:Then look again in 12 minutes", c: "The wait gets longer." },
+  { m: "same>plan:Bakery: the text is the same", c: "Ada's page hasn't changed." },
+  { m: "plan>front:Bakery: come back in 3 weeks", c: "So we come less often." }
+];
+
 CASE({
   id: "crawler",
   name: "Web crawler",
   prompt: "Design a web crawler for a search engine: it finds and fetches billions of pages, brings changed ones up to date, and doesn't get in any website's way.",
+  plain: true, // the long form: captions, longer labels and texts
+  pitch: 132,
 
   /* ---------- 1. Clarify ---------- */
   pick: 5,
@@ -62,15 +120,15 @@ CASE({
 
   /* ---------- Diagram ---------- */
   nodes: [
-    { id: "list", k: "queue", c: 0, r: 1, t: ["One long", "list"], from: 0, to: 0 },
-    { id: "fetch", k: "worker", c: 1.4, r: 1, t: ["Fetchers"], from: 0 },
+    { id: "list", k: "queue", c: 0, r: 1, t: ["One long", "list"], s: "all addresses", from: 0, to: 0 },
+    { id: "fetch", k: "worker", c: 1.4, r: 1, t: ["Fetchers"], s: "fetch pages", from: 0 },
     { id: "web", k: "vendor", c: 1.4, r: 0, t: ["Websites"], from: 0 },
     { id: "front", k: "queue", c: 0, r: 1, t: ["A line for", "each site"], from: 1 },
-    { id: "pages", k: "store", c: 2.8, r: 1, t: ["Raw pages"], from: 2 },
+    { id: "pages", k: "store", c: 2.8, r: 1, t: ["Raw pages"], s: "as they came", from: 2 },
     { id: "parse", k: "worker", c: 4.2, r: 1, t: ["Readers"], from: 2 },
-    { id: "index", k: "vendor", c: 5.6, r: 1, t: ["Search", "index"], from: 2 },
-    { id: "seen", k: "store", c: 4.2, r: 2.15, t: ["Known", "addresses"], from: 3 },
-    { id: "split", k: "service", c: 2.1, r: 2.15, t: ["Sorter", "by site"], from: 4 },
+    { id: "index", k: "vendor", c: 5.6, r: 1, t: ["Search", "index"], s: "another team", from: 2 },
+    { id: "seen", k: "store", c: 4.2, r: 2.15, t: ["Known", "addresses"], s: "seen before?", from: 3 },
+    { id: "split", k: "service", c: 2.1, r: 2.15, t: ["Sorter", "by site"], s: "picks a machine", from: 4 },
     { id: "same", k: "store", c: 4.2, r: 0, t: ["Finger-", "prints"], from: 5 },
     { id: "plan", k: "service", c: 0, r: 0, t: ["Planner"], from: 7 }
   ],
@@ -106,36 +164,57 @@ CASE({
   /* ---------- Watch ---------- */
   watch: [
     { t: "Follow every link", step: 0, on: ["list", "fetch", "web"],
-      go: ["list>fetch:Ada's bakery, page 1", "fetch>web:page 1", "web>fetch:page 1, with 40 links", "fetch>list:40 links of the bakery", ["list>fetch:page 2", "list>fetch:page 3", "list>fetch:page 4"], "web!x:Ada's server gives up"],
-      say: "Fetch a page, put its links at the end of the list, take the next one. But 40 links of Ada's bakery are next to each other in there. Forty fetchers knock on her door at once, and her small server falls over.",
+      say: "The simplest crawler fetches a page, puts its links at the end of a list, and takes the next one. But the 40 links of Ada's bakery sit next to each other in there. Forty fetchers knock at once, and her small server falls over.",
+      go: [{ m: "list>fetch:Fetch Ada's bakery, page 1", c: "The first address is taken." },
+        { m: "fetch>web:Page 1, please", c: "The page is asked for." },
+        { m: "web>fetch:Page 1, with 40 links", c: "All lead to the same site." },
+        { m: "fetch>list:40 more links of the bakery", c: "They go to the end of the list." },
+        { m: ["list>fetch:Page 2", "list>fetch:Page 3", "list>fetch:Page 4"], c: "Many fetchers take them at the same moment." },
+        { m: "web!x:Ada's server gives up", c: "Too many visitors at once." }],
+      why: "Links of one site arrive together, so they're fetched together.",
+      tell: "A plain queue of addresses ignores politeness and hammers single hosts.",
       m: ["Visits to Ada at once", "40"] },
     { t: "One at a time, please", step: 1, on: ["front"], off: ["list"],
-      go: ["front!:bakery: due at 10:00:05", "front>fetch:bakery, page 2", "fetch!:robots.txt allows it", "fetch>web:bakery, page 2", "web>fetch:page 2, took 0.5 s", "fetch>front:next one in 5 seconds"],
-      say: "Now each site has a line of its own, and only one fetcher at a time may be there. How long we wait afterwards depends on the site: ten times as long as the last page took. A slow server gets more rest.",
+      say: "Now each site has a <b>line of its own</b>, and only one fetcher at a time may be there. How long we wait afterwards depends on the site: ten times as long as the last page took. A slow server gets more rest.",
+      go: TURN,
+      why: "The order follows what each website can take.",
+      tell: "I keep one queue per host, each with the earliest time of the next visit. That's called a URL frontier.",
       m: ["Visits to Ada", "1 every 5 seconds"] },
     { t: "First store, then read", step: 2, on: ["pages", "parse", "index"],
-      go: ["fetch>web:bakery, page 3", "web>fetch:page 3", "fetch>pages:just as it is", "pages>parse:page 3", "parse>index:rye bread, open till 6", "parse>front:3 new links"],
-      say: "The fetcher only stores the page. Others read it later: text for the search, links for us. When we find a mistake in our reading program after a month, we run it again over the stored pages, and nobody has to visit Ada again.",
+      say: "If the fetcher read each page itself and threw it away, every mistake would mean fetching again. So it only stores the page. <b>Readers</b> take it from there later. A better reading program can run over the stored pages, without visiting Ada.",
+      go: KEEP,
+      why: "Fetching is slow and can't be repeated cheaply. Reading can.",
+      tell: "I separate fetching from parsing, with raw pages in storage between them.",
       m: ["Pages to fetch again after a mistake", "0"] },
     { t: "Haven't we been here?", step: 3, on: ["seen"],
-      go: ["parse>seen:Bakery.example/bread?ad=5", "seen!:clean: bakery.example/bread", "seen!:know that already", "parse>seen:bakery.example/jobs", "seen>front:new: /jobs"],
-      say: "200,000 links are found every second, and nearly all of them are known. First, each address is cleaned up, because the same page has many spellings. Then we look it up. Only what's really new gets into a line.",
+      say: "200,000 links are found every second, and nearly all of them are known. So each address is first <b>cleaned up</b>, because one page has many spellings. Then we look it up. Only what's really new gets into a line.",
+      go: KNOWN,
+      why: "Known pages don't get fetched again just because another page links to them.",
+      tell: "I normalise each URL, then check it against the set of seen URLs.",
       m: ["New ones in 100 links", "about 2"] },
     { t: "Each site has a home", step: 4, on: ["split"],
-      go: ["seen>split:new: bakery.example/jobs", "split!:bakery.example: machine 12", "split>front:for machine 12", "front!:machine 12 knows the clock"],
-      say: "There are many crawling machines. If two of them had pages of the bakery, both would think that they're being polite. So the site's name decides which machine looks after it. That machine alone keeps the line and the clock.",
+      say: "One machine isn't enough. But if two machines had pages of the bakery, both would think that they're being polite. So the <b>site's name</b> decides which machine looks after it. That machine alone keeps the line and the clock.",
+      go: HOME,
+      why: "One owner per site means one clock per site.",
+      tell: "I partition the frontier by host, so politeness needs no coordination between machines.",
       m: ["Machines that visit Ada", "1"] },
     { t: "The same text, at 200 addresses", step: 5, on: ["same"],
-      go: ["pages>parse:a recipe, at site 1", "parse>same:fingerprint 9f3c...", "same!:new", "pages>parse:the same one, at site 2", "parse>same:9f3d...: 1 bit differs", "parse!:a copy: keep one"],
-      say: "A recipe for rye bread is on 200 websites, each with other advertisements around it. The text gets a fingerprint: 64 bits, and similar texts have similar bits. If at most three differ, it's a copy. Only one gets into the index.",
+      say: "A recipe for rye bread is on 200 websites, each with other advertisements around it. The text gets a <b>fingerprint</b> of 64 bits, and similar texts have similar bits. If at most three differ, it's a copy. Only one gets into the index.",
+      go: NEAR,
+      why: "Small changes around a text hardly change its fingerprint.",
+      tell: "I find near-duplicates with SimHash and compare by the number of differing bits.",
       m: ["In the index", "1 of 200"] },
     { t: "A calendar without an end", step: 6, on: [],
-      go: ["fetch>web:bakery: courses, May 2031", "web>fetch:nothing. Next month?", "parse!:the 60th empty page", "front!:?month= has to wait", "front!:bakery: 100 visits left", "front>fetch:a page that's worth it"],
-      say: "Ada's website has a calendar with a button: next month. It never ends. Each page is new, and each is empty. So each site gets a budget of pages. It grows with what's useful, and empty pages make it shrink.",
+      say: "Ada's website has a calendar with a button for the next month. It never ends. Each page is new, and each is empty. So each site gets a <b>budget</b> of pages. It grows with what's useful, and empty pages make it shrink.",
+      go: BUDGET,
+      why: "A site without an end can only use up its own share.",
+      tell: "Crawl budgets per host, driven by page quality, contain spider traps.",
       m: ["Years of empty calendar", "5, not 5,000"] },
     { t: "When do we come back?", on: ["plan"],
-      go: ["plan>front:news page: every 8 min", "front>fetch:news page", "fetch>web:changed since 10:05?", "web>fetch:no", "plan!:then in 12 minutes", "same>plan:bakery: same text", "plan>front:bakery: in 3 weeks"],
-      say: "A news page changes every few minutes, and Ada's opening hours once a year. If a page has changed since the last visit, we come sooner next time. If not, later. And we ask politely: only send it if it's new.",
+      say: "A news page changes every few minutes, and Ada's opening hours once a year. So a <b>planner</b> learns each page's rhythm. If a page has changed, we come sooner next time. If not, later. And we only ask for it if it's new.",
+      go: RHYTHM,
+      why: "Visits go where something has probably changed.",
+      tell: "I adapt the revisit interval per page and use conditional requests.",
       m: ["Useful visits, once the rhythm fits", "about 4 in 10"] }
   ],
 
@@ -145,13 +224,20 @@ CASE({
       ask: "There are millions of addresses to visit. 40 of them belong to Ada's bakery. In which order do you take them?",
       opts: [
         { t: "One long list: whoever is found first is fetched first", red: ["list", "web"],
-          go: ["fetch>list:40 links of the bakery", ["list>fetch:page 2", "list>fetch:page 3", "list>fetch:page 4"], ["fetch>web:page 2", "fetch>web:page 3", "fetch>web:page 4"], "web!x:Ada's server gives up"],
+          go: [{ m: "fetch>list:40 links of the bakery", c: "They're added one after the other." },
+            { m: ["list>fetch:Page 2", "list>fetch:Page 3", "list>fetch:Page 4"], c: "Many fetchers take them at once." },
+            { m: ["fetch>web:Page 2, please", "fetch>web:Page 3, please", "fetch>web:Page 4, please"], c: "All knock on the same door." },
+            { m: "web!x:Ada's server gives up", c: "She blocks us." }],
           fx: "It's fair, and it can't be simpler. For your own website, it's enough. But links on a page usually lead to the same site. So they're next to each other in the list, and many fetchers take them at the same moment. Ada's server falls over, and she blocks us." },
         { t: "One list. Before each visit, look whether somebody was just there", red: ["list", "fetch"],
-          go: ["list>fetch:bakery, page 2", "fetch!:was there 1 s ago", "fetch>list:back in the list", "list>fetch:bakery, page 3", "fetch!x:nothing but moving around"],
+          go: [{ m: "list>fetch:Bakery, page 2", c: "The next in the list." },
+            { m: "fetch!:Somebody was there 1 second ago", c: "Too soon." },
+            { m: "fetch>list:Put it back in the list", c: "To be taken again later." },
+            { m: "list>fetch:Bakery, page 3", c: "The next one is from the same site." },
+            { m: "fetch!x:Busy all day, fetching nothing", c: "Addresses only go round." }],
           fx: "Now Ada has her peace, and with a hundred sites I'd do it this way. But a large shop has millions of addresses in the list, one after the other. Fetchers take one, put it back, take the next, put it back. They're busy all day, and hardly fetch anything." },
         { t: "A line for each site, and a clock that says when it's due", best: true,
-          go: ["front!:bakery: due at 10:00:05", "front>fetch:bakery, page 2", "fetch!:robots.txt allows it", "fetch>web:bakery, page 2", "web>fetch:page 2, took 0.5 s", "fetch>front:next one in 5 seconds"],
+          go: TURN,
           fx: "Fetchers don't ask for the next address, but for the next site that's due. While one is there, nobody else can get this site. Afterwards, it's due again after ten times as long as the page took, but at least a second. A fetch is given up after 30 seconds. If a fetcher dies, its site is free again after a minute. Usually, far more sites are due than we can visit: one round through all 100 million takes seven hours. So the most important page goes first, and waiting makes a page more important." }
       ],
       beats: [
@@ -166,13 +252,20 @@ CASE({
       ask: "A page has arrived. Now somebody has to find the text and the links in it. Who does that, and when?",
       opts: [
         { t: "The fetcher, right away. Only text and links are kept", red: ["fetch", "web"],
-          go: ["fetch>web:bakery, page 3", "fetch!:text and links", "fetch!:the page is thrown away", "fetch!x:a month later: a mistake", "fetch>web:10 billion pages, again"],
+          go: [{ m: "fetch>web:Page 3, please", c: "A visit." },
+            { m: "fetch!:Keep only text and links", c: "The fetcher reads it at once." },
+            { m: "fetch!:Throw the page away", c: "The original is gone." },
+            { m: "fetch!x:A month later: we find a mistake", c: "The text was read wrongly." },
+            { m: "fetch>web:Fetch all 10 billion pages again", c: "There's no other way." }],
           fx: "It saves a lot of space and one step. If you only want one number from each page, I'd do it. But every program that reads web pages has mistakes, because the pages have them, too. If you find one after a month, the originals are gone. You'd have to visit 100 million sites again, and it takes another month." },
         { t: "The fetcher reads it, and also keeps the page", red: ["fetch"],
-          go: ["fetch>web:bakery, page 3", "fetch!:a strange page: 9 seconds", "fetch!:400 others have to wait", "fetch!x:crashes, all 400 are lost"],
+          go: [{ m: "fetch>web:Page 3, please", c: "A visit." },
+            { m: "fetch!:A strange page takes 9 seconds", c: "Reading keeps the fetcher busy." },
+            { m: "fetch!:400 other fetches have to wait", c: "They're open in the same program." },
+            { m: "fetch!x:It crashes, and all 400 are lost", c: "One page hits all the others." }],
           fx: "Then you can correct mistakes later. But fetching is waiting, and reading is work. A fetcher has about 400 connections open. If one page is so odd that reading takes nine seconds or crashes the program, that hits all the others. A separate program on the same machine would solve that. But you still can't add machines for one without the other, and whenever you read everything again, fetching gets slower." },
         { t: "The fetcher only stores it. Others read it from there", best: true,
-          go: ["fetch>web:bakery, page 3", "web>fetch:page 3", "fetch>pages:just as it is", "pages>parse:page 3", "parse>index:rye bread, open till 6", "parse>front:3 new links"],
+          go: KEEP,
           fx: "The page is stored as it came. Then a note goes into a queue: there's something to read. Only when both are saved does the fetcher report the visit as done. If it dies in between, the page is fetched once more. If a reader crashes, the page comes back, and after three times it's set aside. Other teams read the same pages, for other things. 200 TB is a lot, but it's cheap storage." }
       ],
       beats: [
@@ -186,13 +279,19 @@ CASE({
       ask: "Readers find 200,000 links a second. For each, you have to know whether it's new. We already know 50 billion addresses. How do you check?",
       opts: [
         { t: "Ask the database for each link", red: ["parse", "front"],
-          go: ["parse!:200,000 links a second", "parse>front:known? known? known?", "front!x:200,000 disk trips", "front!:visits have to wait"],
+          go: [{ m: "parse!:200,000 links a second", c: "Each one needs an answer." },
+            { m: "parse>front:Known? Known? Known?", c: "One question for each link." },
+            { m: "front!x:200,000 trips to the disk", c: "Every second, one for each link." },
+            { m: "front!:Visits have to wait", c: "The same disks hold the lines." }],
           fx: "It's exact, and with a few million addresses it's the right way. Fast disks, spread over all machines, could even manage it here. But it's 200,000 single trips a second, to the same disks that hold the lines. And most are wasted: 98 of 100 answers are 'we know it', and many ask for the same address, because every page of a site links to its home page." },
         { t: "Keep them all in memory, in a small filter that says 'perhaps' or 'surely not'", red: ["parse", "index"],
-          go: ["parse!:/jobs: perhaps known", "parse!:then leave it out", "parse!x:/jobs was new", "index!x:it's never found"],
+          go: [{ m: "parse!:The filter says /jobs: perhaps known", c: "It can't say for sure." },
+            { m: "parse!:So it's left out", c: "Perhaps means yes here." },
+            { m: "parse!x:But /jobs was new", c: "One in a hundred new ones." },
+            { m: "index!x:That page is never found", c: "Nobody notices." }],
           fx: "50 billion addresses need only about 60 GB that way, and it's very fast. If a few missing pages don't matter, that's enough. But 'perhaps' also comes for new addresses, for one in a hundred. Those pages would never be visited, and nobody would find out. Twice the memory makes it one in ten thousand, but those are still lost for good. The home page of a new company may be one of them." },
         { t: "Clean up the address. Then the filter, and only for 'perhaps' a look at the disk, many at once", best: true,
-          go: ["parse>seen:Bakery.example/bread?ad=5", "seen!:clean: bakery.example/bread", "seen!:know that already", "parse>seen:bakery.example/jobs", "seen>front:new: /jobs"],
+          go: KNOWN,
           fx: "First, one spelling for each page. Whether '?ad=5' can go, we learn for each site: fetch with and without it, and compare the texts. 'Surely not' is always true, so a new page gets into a line at once. But 98 of 100 links are known, and get 'perhaps'. Repeats and the most popular addresses are sorted out in memory. The rest is collected for a minute, sorted, and compared in one go with the sorted list on the disk. An address only counts as known once it's in its line, so a crash in between loses nothing. And a line takes each address only once." }
       ],
       beats: [
@@ -206,13 +305,19 @@ CASE({
       ask: "You need 10 machines, and take 12, so that two may fail. How do you share the addresses between them?",
       opts: [
         { t: "Whoever has time takes the next one", red: ["front", "web"],
-          go: [["front>fetch:machine 1: bakery, p. 5", "front>fetch:machine 9: bakery, p. 6"], ["fetch>web:page 5", "fetch>web:page 6"], "fetch!:both think they're alone", "web!x:12 polite machines"],
+          go: [{ m: ["front>fetch:Machine 1: bakery, page 5", "front>fetch:Machine 9: bakery, page 6"], c: "Two machines take pages of one site." },
+            { m: ["fetch>web:Page 5, please", "fetch>web:Page 6, please"], c: "Both visit." },
+            { m: "fetch!:Each thinks it's alone", c: "Each only knows its own visits." },
+            { m: "web!x:12 polite machines at once", c: "Together they aren't polite." }],
           fx: "Nobody is ever idle, and if one fails, the others just go on. For work that has nothing to do with each other, it's best. But each machine only knows its own visits to Ada. Twelve machines that each wait five seconds come every half second together. They could ask one shared clock before each visit, and 4,000 questions a second aren't many. But then every machine needs every site's robots.txt and network address, and if the clock is away, all twelve stop." },
         { t: "The page's address decides", red: ["front", "fetch"],
-          go: ["parse!:/bread: machine 3", "parse!:/jobs: machine 8", "parse!:/cakes: machine 11", "front!x:the bakery is everywhere"],
+          go: [{ m: "parse!:/bread goes to machine 3", c: "The whole address decides." },
+            { m: "parse!:/jobs goes to machine 8", c: "Same site, another machine." },
+            { m: "parse!:/cakes goes to machine 11", c: "And another." },
+            { m: "front!x:The bakery is everywhere", c: "No machine knows all visits." }],
           fx: "A formula makes a number from the address, so nobody has to ask, and it's spread evenly. For the pages in storage, that's just right. But the 40 pages of the bakery end up on 12 machines again. Politeness needs one place that knows about all visits to a site." },
         { t: "The site's name decides", best: true,
-          go: ["seen>split:new: bakery.example/jobs", "split!:bakery.example: machine 12", "split>front:for machine 12", "front!:machine 12 knows the clock"],
+          go: HOME,
           fx: "All addresses of a site are on one machine, with their line, their clock and their robots.txt. The machine only has to look at its own list. The names are divided into thousands of groups, and the sorter has a list of which machine has which group. If a machine fails, only its groups move, and the others take them over from the saved lines. A site is then visited a little later, or one page twice, and that does no harm." }
       ],
       beats: [
@@ -226,13 +331,20 @@ CASE({
       ask: "The same recipe is on 200 websites, with other advertisements and another date each time. How do you notice?",
       opts: [
         { t: "A checksum for each page. If it's the same, it's a copy", red: ["parse", "index"],
-          go: ["parse!:site 1: checksum 7a10...", "parse!:site 2: checksum e4c2...", "parse!:one date is different", "parse>index:the recipe, 200 times", "index!x:10 times the same result"],
+          go: [{ m: "parse!:Site 1: checksum 7a10...", c: "A code for the exact bytes." },
+            { m: "parse!:Site 2: checksum e4c2...", c: "A completely different one." },
+            { m: "parse!:Only one date is different", c: "That's enough to change it." },
+            { m: "parse>index:The recipe, 200 times", c: "Every one looks new." },
+            { m: "index!x:10 results that are all the same", c: "Searching gets useless." }],
           fx: "It costs nothing, and finds exact copies, such as the same page with and without 'www'. I'd keep it as a first step. But if only one letter is different, the checksum is a completely different one. And there's always something: the date, an advertisement, 'you're visitor 5,012'." },
         { t: "Compare each text with those we have, word by word", red: ["parse"],
-          go: ["parse!:compare with page 1", "parse!:compare with page 2", "parse!:9,999,999,998 to go", "parse!x:3 hours for one page"],
+          go: [{ m: "parse!:Compare with page 1", c: "Word by word." },
+            { m: "parse!:Compare with page 2", c: "And again." },
+            { m: "parse!:9,999,999,998 still to go", c: "For this one new page." },
+            { m: "parse!x:3 hours for one page", c: "It never catches up." }],
           fx: "It finds everything, and it can even say how similar two texts are. For a thousand essays at a school, I'd do it. But with 10 billion pages, each new one would have to be compared with all the others. Even at a million comparisons a second, that's three hours for one page." },
         { t: "A fingerprint that stays similar when the text stays similar", best: true,
-          go: ["pages>parse:a recipe, at site 1", "parse>same:fingerprint 9f3c...", "same!:new", "pages>parse:the same one, at site 2", "parse>same:9f3d...: 1 bit differs", "parse!:a copy: keep one"],
+          go: NEAR,
           fx: "Each word votes on 64 bits. If only a few words are different, hardly any bit changes. Two pages with at most three different bits count as copies. To find them quickly, the 64 bits are cut into four blocks. If only three bits differ, at least one block is the same, and you can look that up. That still leaves about 600,000 of the 10 billion to compare, but they're only numbers, so it takes about a millisecond. The four sorted lists need 320 GB of memory, spread over several machines. The best-known site stays in the index. And a page is never a copy of its own older version." }
       ],
       beats: [
@@ -247,13 +359,19 @@ CASE({
       ask: "Ada's calendar has a link to the next month, and that one to the next, forever. How do you keep the crawler from getting stuck in there?",
       opts: [
         { t: "Follow links only ten steps deep", red: ["front", "web"],
-          go: ["front!:step 1, 2, ... 10: stop", "front>fetch:a shop: page 11 of 90", "front!x:step 11: never fetched", "fetch>web:filters: 3 steps, 1M pages"],
+          go: [{ m: "front!:Steps 1 to 10, then stop", c: "A limit on the depth." },
+            { m: "front>fetch:A shop: page 11 of 90", c: "A real page, deeper down." },
+            { m: "front!x:Step 11 is never fetched", c: "Good pages are lost." },
+            { m: "fetch>web:Filters: 3 steps, a million pages", c: "A shallow trap still gets through." }],
           fx: "It's one number, and the calendar really ends in ten months. I'd have such a limit, but a high one. But good pages can be deep: the last product of a large shop is on page 90. And a shop with 100 filters to click on has about a million addresses within three steps. Deep and useless aren't the same." },
         { t: "A list of patterns, such as 'calendar', kept by people", red: ["front"],
-          go: ["front!:rule 1: /calendar", "front!:rule 2: ?month=", "front!:rule 5,214: ?sort=", "front!x:100 million websites"],
+          go: [{ m: "front!:Rule 1: skip /calendar", c: "Written by a person." },
+            { m: "front!:Rule 2: skip ?month=", c: "Another one." },
+            { m: "front!:Rule 5,214: skip ?sort=", c: "The list keeps growing." },
+            { m: "front!x:And there are 100 million sites", c: "Nobody can write them all." }],
           fx: "For the few hundred largest sites, that's worth it, because each rule saves millions of visits. But there are 100 million sites, and each does it differently. For Ada's bakery, nobody will ever write a rule." },
         { t: "A budget for each site, which grows with what's useful", best: true,
-          go: ["fetch>web:bakery: courses, May 2031", "web>fetch:nothing. Next month?", "parse!:the 60th empty page", "front!:?month= has to wait", "front!:bakery: 100 visits left", "front>fetch:a page that's worth it"],
+          go: BUDGET,
           fx: "Each site starts with at most 200 visits a month. Most need fewer: 10 billion pages on 100 million sites are 100 for each. If its pages are new, different from each other and wanted by people, a site gets more. If they're empty or copies, it gets fewer. Within a site, addresses with the same pattern are counted together. If 60 pages with '?month=' brought nothing, the others like that have to wait. So a trap only costs its own site's budget." }
       ],
       beats: [
@@ -268,13 +386,20 @@ CASE({
       ask: "You have 10 billion pages. Some change every minute, and most never again. When do you visit each one the next time?",
       opts: [
         { t: "All of them, once a month", red: ["front", "index"],
-          go: ["front>fetch:news page: 1st of the month", "front>fetch:page of 2009, unchanged", "index!:news from last month", "index!x:9 in 10 visits for nothing"],
+          go: [{ m: "front>fetch:News page: on the 1st of the month", c: "Every page, once a month." },
+            { m: "front>fetch:A page of 2009: still the same", c: "Fetched all the same." },
+            { m: "index!:The news is a month old", c: "Far too late." },
+            { m: "index!x:9 visits in 10 are wasted", c: "Nothing had changed." }],
           fx: "Everybody gets the same, and you know exactly how much work it is. For an archive, that's right. But news is worthless after a month. And most of the 10 billion visits find the same page as last time. That's work for us, and for the websites." },
         { t: "When the website says that something has changed", red: ["front", "index"],
-          go: ["web>fetch:sitemap: all new today!", "front>fetch:50,000 pages", "fetch!:nothing has changed", "web!:Ada has no sitemap", "index!x:old opening hours"],
+          go: [{ m: "web>fetch:Sitemap: everything changed today", c: "The site's own claim." },
+            { m: "front>fetch:So fetch all 50,000 pages", c: "We believe it." },
+            { m: "fetch!:Nothing has changed", c: "The dates were wrong." },
+            { m: "web!:Ada has no sitemap at all", c: "Small sites often don't." },
+            { m: "index!x:Her old opening hours stay", c: "We never come back." }],
           fx: "Many sites have a file with the date of each page. When it's right, nothing's better, and I'd use it. But many put today's date everywhere, because they hope for more visits. And small sites like Ada's have none. So you have to check whom you can believe." },
         { t: "Learn from each visit: changed means sooner, unchanged means later", best: true,
-          go: ["plan>front:news page: every 8 min", "front>fetch:news page", "fetch>web:changed since 10:05?", "web>fetch:no", "plan!:then in 12 minutes", "same>plan:bakery: same text", "plan>front:bakery: in 3 weeks"],
+          go: RHYTHM,
           fx: "If a page has changed, the time until the next visit is halved. If not, it gets one and a half times as long, between five minutes and six months. For a page that changes now and then, that settles where about 4 in 10 visits find something new. But all visits must fit into 3,900 a second. 9 billion quiet pages twice a year are 600 a second. A billion popular ones once a week are 1,700, 50 million daily ones 600, and 100,000 news pages every five minutes 300. The rest, about 700, is for new pages. If it doesn't fit, the least important ones wait longer. To see whether a page has changed, we compare an exact checksum of its text, without menus and advertisements. The fingerprint is no good for that: 'open till 6' and 'open till 7' look the same to it." }
       ],
       beats: [
@@ -288,28 +413,43 @@ CASE({
   /* ---------- 4. Break ---------- */
   breaks: [
     { id: "shared", t: "1,000 polite lines, and one server that dies", red: ["front", "web"],
-      go: [["front>fetch:bakery.example", "front>fetch:florist.example", "front>fetch:butcher.example"], "fetch!:each only once in 5 s", ["fetch>web:bakery", "fetch>web:florist", "fetch>web:butcher"], "web!x:all on one computer"],
+      go: [{ m: ["front>fetch:bakery.example", "front>fetch:florist.example", "front>fetch:butcher.example"], c: "Three sites, each with its own clock." },
+        { m: "fetch!:Each only once in 5 seconds", c: "Polite, as far as we know." },
+        { m: ["fetch>web:The bakery", "fetch>web:The florist", "fetch>web:The butcher"], c: "1,000 such sites are visited." },
+        { m: "web!x:All run on one computer", c: "It gets 200 visits a second." }],
       ask: "A small company in Ada's town makes websites. 1,000 shops are its customers, and all their sites run on one computer. Your crawler visits each site only every five seconds. The company calls you, very angry. What went wrong?",
       a: ["For us, these were 1,000 sites, each with a line and a clock. For the computer, it was 200 visits a second. Politeness has to protect the machine, and not the name.",
           "So there's a second clock, for the network address behind the names. A site is only due if both are. The problem is that the names are on different crawling machines. So the sites are shared out by network address, if many names have the same one, and all of them land on the same machine.",
           "And the crawler should have noticed by itself. If pages take longer and longer, or errors like 503 come back, the wait is doubled each time, for everything behind this address. It gets shorter only slowly. Large hosts with thousands of computers behind one address are an exception, and we learn that from how quickly they answer. Their sites may be on several of our machines, each with a share of the limit."],
       line: "Protect the computer behind the name, not only the name." },
     { id: "rules", t: "A site's rules can't be read", red: ["fetch", "front"],
-      go: ["fetch>web:hospital: robots.txt?", "web>fetch:error 500", "fetch!:no rules: all allowed?", "fetch!x:no: then nothing is", "fetch>front:hospital: later"],
+      go: [{ m: "fetch>web:Hospital: your robots.txt?", c: "The rules come first." },
+        { m: "web>fetch:Error 500", c: "The server can't say." },
+        { m: "fetch!:No rules, so is all allowed?", c: "That's the question." },
+        { m: "fetch!x:No: for now nothing is", c: "An error isn't a yes." },
+        { m: "fetch>front:Hospital: try again later", c: "The line is stopped." }],
       ask: "Before the first visit, you fetch a site's robots.txt. It says what crawlers should leave alone. A hospital's server answers with error 500. Is everything allowed now, because there are no rules?",
       a: ["No. There's a difference between 'there's no such file' and 'I can't tell you right now'. If the file doesn't exist, everything may be visited. If the server has an error, we have to assume that everything is forbidden.",
           "So the hospital's line is stopped, and only this one file is asked for again, at first after a few minutes and then less often. If we've read the rules before, we go on using the old copy for a while. Normally, a copy is only good for a day, so that new rules count quickly. Reading the file daily at 100 million sites would be almost a third of all our visits. So the pages of a small site are visited together, right after its file.",
           "Rules can also change while thousands of addresses are waiting in the line. So they're checked right before each visit, and not only when an address is put in. And if something is now forbidden that's in our index, the index is told. robots.txt is a request and not a lock, but whoever ignores it will be locked out."],
       line: "'I can't tell you' isn't a yes." },
     { id: "home", t: "Machine 12 dies, with eight million sites", red: ["front", "fetch"],
-      go: ["front!x:machine 12 is gone", "front!:its log is elsewhere", "split!:its sites: 1 to 11", "front>fetch:bakery, page 7", "fetch>web:page 7, a second time"],
+      go: [{ m: "front!x:Machine 12 is gone", c: "With eight million sites." },
+        { m: "front!:Its log is stored elsewhere", c: "The others can rebuild the lines." },
+        { m: "split!:Its sites go to machines 1 to 11", c: "Each takes over a share." },
+        { m: "front>fetch:Bakery, page 7", c: "The last second was missing." },
+        { m: "fetch>web:Page 7, a second time", c: "Fetching twice does no harm." }],
       ask: "Machine 12 looked after eight million sites, with their lines and clocks. Now it's dead. What's lost, and what could happen if you just start again?",
       a: ["The lines are written to a log that's stored elsewhere, too: address added, visit begun, visit done. So the other machines can rebuild them, over 700,000 sites each. The last second may be missing. Then a page is visited twice, and that's harmless.",
           "The clocks are more important. Most waits are only a few seconds, so they're over by then. But an overloaded server may have been given an hour's rest, and sites on the same computer share a second clock. Without those, we'd run into exactly the ones that can't take it. So both are in the log, too, and sites on the same computer move together.",
           "And maybe machine 12 isn't dead, only cut off, and goes on crawling. Then two machines visit the same sites. So the sorter gives each machine a permission for its sites, which ends after 30 seconds unless it's renewed. Without it, a machine begins no more visits. The new one waits for a minute, because a visit that's under way can take another 30 seconds. Each permission also has a number, and the log refuses entries with an old one."],
       line: "Pages may be fetched twice. Sites may not be overrun." },
     { id: "farm", t: "A million websites that all praise the same pill", red: ["seen", "front"],
-      go: ["parse>seen:pill-1.example", "parse>seen:pill-2.example", "seen!:1,000,000 new sites", "front!x:200 pages each: 200M", "index!x:full of pills"],
+      go: [{ m: "parse>seen:pill-1.example", c: "A link to a new site." },
+        { m: "parse>seen:pill-2.example", c: "And another." },
+        { m: "seen!:1,000,000 new sites", c: "All look separate." },
+        { m: "front!x:200 pages each: 200 million", c: "A large bite out of the crawl." },
+        { m: "index!x:The index fills with pills", c: "Real pages lose their place." }],
       ask: "Somebody has rented a million names, and a program fills each with invented texts and links between them. Each site only has its small starting budget. But together, they take 2% of everything you can fetch. How do you notice, and what do you do?",
       a: ["A budget for each site doesn't help if somebody has a million sites. So a new site doesn't get 200 pages just because it exists. It gets ten, and the million names get 10 million visits instead of 200 million. More comes when sites that we've known for a while link to it, and not only its own neighbors.",
           "Then I'd look at what they have in common: the same network addresses, the same day of registration, the same page layout, links only among each other. If one of these groups is suspicious, it gets one budget for all of them together.",
@@ -340,6 +480,33 @@ CASE({
     { id: "simple", q: "You have two weeks, two engineers, and 5,000 websites. What do you ship?",
       weak: "The same with fewer machines.",
       strong: "One machine. 5,000 sites with 1,000 pages each are 5 million pages. In a week, that's eight a second. I'd use Scrapy, a free Python library that can already do waiting times, robots.txt and links. The addresses are in a Postgres table: address, site, due at, last checksum. A unique index says what's known. Raw pages go into cheap file storage. A Celery job reads them, so I can run it again after a mistake. I'd set one visit every five seconds, and put our name and a contact address into each request. No budgets, no filter, no second machine." }
-  ]
+  ],
+
+  /* ---------- questions people ask ---------- */
+  faq: {
+    watch: [
+      ["What is a crawler?", "A program that fetches web pages, finds the links in them, and fetches those pages too."],
+      ["What is robots.txt?", "A small file at the top of a website that says which parts crawlers should leave alone."],
+      ["What is politeness here?", "Not visiting one website so often or so fast that it slows down. Here that means one visit at a time, with a pause after it."]
+    ],
+    clarify: [
+      ["Which question matters most here?", "How many websites the pages are on. Each site limits how fast you may go, so the work has to be sorted by site."]
+    ],
+    size: [
+      ["Why aren't the machines the problem?", "A few machines can fetch 4,000 pages a second. What limits us is how rarely each single site wants to be visited."]
+    ],
+    decide: [
+      ["What's the difference between the filter and the fingerprint?", "The filter answers whether an address was seen before. The fingerprint answers whether two texts are nearly the same."]
+    ],
+    break: [
+      ["Which failure should I mention first?", "Many sites on one computer. It shows that politeness has to protect the server, not just the name."]
+    ],
+    mock: [
+      ["What's a good first sentence?", "For example: \"Fetching 4,000 pages a second is easy. Being polite to 100 million sites is the design problem.\""]
+    ],
+    recall: [
+      ["What should I remember if I remember only three things?", "One line and one clock per site. Store raw pages before reading them. Give each site a budget."]
+    ]
+  }
 });
 }
